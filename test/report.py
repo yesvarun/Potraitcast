@@ -1,0 +1,21 @@
+import re,sys
+name=None; rows=[]; sec=[]
+for l in open(sys.argv[1],errors='replace'):
+    m=re.match(r'\s*(\d+\.\d+)\s+\d+\s+\d+ (\w) (\S+?)\s*: (.*)',l)
+    if not m: continue
+    t,lv,tag,msg=float(m[1]),m[2],m[3],m[4]
+    if msg.startswith('== '): sec.append((msg[3:],t,[],[])); continue
+    if not sec: continue
+    if tag=='SmoothWheel' and msg.startswith('y '): sec[-1][2].append((t,int(msg[2:])))
+    else: sec[-1][3].append(tag[:12]+' '+msg)
+prev=None
+for n,t0,ys,o in sec:
+    if ys:
+        start=prev if prev is not None else ys[0][1]
+        gaps=[(b[0]-a[0])*1000 for a,b in zip(ys,ys[1:])]
+        steps=[b[1]-a[1] for a,b in zip([(0,start)]+ys,ys)]
+        print(f"{n:18} moved {ys[-1][1]-start:6}px in {(ys[-1][0]-ys[0][0])*1000:5.0f}ms frames={len(ys):3} maxstep={max(map(abs,steps))} gaps>40ms={[round(g) for g in gaps if g>40]}")
+        print("   steps", steps[:90])
+        prev=ys[-1][1]
+    else: print(f"{n:18} no movement")
+    for x in o[:8]: print("   *",x)

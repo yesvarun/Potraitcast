@@ -1,0 +1,54 @@
+name: Smooth Wheel APK
+on:
+  push:
+    branches: [smooth-wheel]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - run: gradle assembleRelease --no-daemon && cp build/outputs/apk/release/*.apk SmoothWheel.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: SmoothWheel.apk }
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apk }
+      - run: |
+          mv SmoothWheel.apk app.apk
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash test/run.sh
+      - if: always()
+        run: python3 test/report.py log.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: results, path: "*.*" }
+  release:
+    needs: test
+    if: contains(github.event.head_commit.message, '[release]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: apk }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release create "smooth-wheel-${{ github.run_number }}" SmoothWheel.apk -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --latest=false --title "Smooth Wheel 1.0 (build ${{ github.run_number }})" \
+            --notes "Mouse wheel to smooth finger slide. Android 14 or newer."

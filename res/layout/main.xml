@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/scroll" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:fitsSystemWindows="true" android:clipToPadding="false">
+  <LinearLayout android:id="@+id/page" android:layout_width="match_parent" android:layout_height="wrap_content"
+      android:orientation="vertical" android:padding="20dp">
+
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Smooth Wheel"
+        android:textSize="30sp" android:textColor="@color/ink" android:fontFamily="sans-serif-medium" android:layout_marginTop="8dp"/>
+    <TextView style="@style/Body" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Your mouse wheel, gliding like a finger." android:layout_marginBottom="20dp"/>
+
+    <LinearLayout style="@style/Card">
+      <TextView android:id="@+id/status" style="@style/Head" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+      <TextView android:id="@+id/statusHelp" style="@style/Body" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"/>
+      <Button android:id="@+id/enable" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="16dp"
+          android:background="@drawable/btn" android:textColor="@color/on_accent" android:textAllCaps="false" android:textSize="16sp" android:stateListAnimator="@null"/>
+      <Button android:id="@+id/appInfo" style="?android:attr/borderlessButtonStyle" android:layout_width="match_parent" android:layout_height="48dp"
+          android:textColor="@color/accent" android:textAllCaps="false" android:textSize="15sp" android:text="Switch is greyed out? Open App info"/>
+    </LinearLayout>
+
+    <LinearLayout style="@style/Card">
+      <TextView android:id="@+id/distLabel" style="@style/Head" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+      <TextView style="@style/Body" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="How far the page glides for one wheel click"/>
+      <SeekBar android:id="@+id/dist" android:layout_width="match_parent" android:layout_height="48dp"/>
+      <TextView android:id="@+id/boostLabel" style="@style/Head" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp"/>
+      <TextView style="@style/Body" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Extra distance when you spin the wheel quickly"/>
+      <SeekBar android:id="@+id/boost" android:layout_width="match_parent" android:layout_height="48dp"/>
+      <Switch android:id="@+id/reverse" style="@style/Head" android:layout_width="match_parent" android:layout_height="52dp" android:text="Reverse wheel direction"/>
+      <Switch android:id="@+id/rightBack" style="@style/Head" android:layout_width="match_parent" android:layout_height="52dp" android:text="Right-click goes Back"/>
+      <TextView style="@style/Body" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="When off, right-click is a long press."/>
+    </LinearLayout>
+
+    <LinearLayout style="@style/Card">
+      <TextView style="@style/Head" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Hands-free slide"/>
+      <TextView style="@style/Body" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"
+          android:text="Press the wheel button once and the page keeps sliding by itself. Turn the wheel to change speed or direction. Click any button to stop."/>
+    </LinearLayout>
+
+    <TextView android:id="@+id/tryIt" style="@style/Head" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Try it here" android:paddingTop="10dp" android:paddingBottom="10dp"/>
+  </LinearLayout>
+</ScrollView>

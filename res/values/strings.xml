@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Smooth Wheel</string>
+    <string name="service_summary">Turns the mouse wheel into a smooth finger slide</string>
+    <string name="service_desc">Reads mouse movement, clicks and wheel turns, and performs matching finger swipes and taps. It cannot read what is on your screen and has no internet access.</string>
+</resources>
