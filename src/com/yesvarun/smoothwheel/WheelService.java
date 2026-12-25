@@ -178,7 +178,8 @@ public class WheelService extends AccessibilityService
         });
     }
 
-    private final Runnable retry = () -> { retried = true; if (vel > 0 && button == 0 && auto == 0) flick(); };
+    private final Runnable retry = this::retryFlick;
+    private void retryFlick() { retried = true; if (vel > 0 && button == 0 && auto == 0) flick(); }
 
     /** Start at the pointer; shift only as much as needed for the flick to stay clear of the edges. */
     private float roomFor(float at, float len, int size) {
