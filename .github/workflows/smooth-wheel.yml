@@ -37,9 +37,10 @@ jobs:
           script: bash test/run.sh
       - if: always()
         run: |
+          which ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null)
           python3 test/report.py log.txt
           echo RAWLOG; tail -400 log.txt | gzip -9 | base64 -w 0 | fold -w 4000 | sed 's/^/RAW:/'
-          for f in *.png; do echo "IMG $f"; convert "$f" -resize 420x420 -quality 60 jpg:- | base64 -w 0 | fold -w 4000 | sed "s/^/B64:$f:/"; echo; done
+          for f in *.png; do echo "IMG $f"; ffmpeg -v error -i "$f" -vf scale=-2:900 -q:v 6 -f mjpeg - | base64 -w 0 | fold -w 4000 | sed "s/^/B64:$f:/"; echo; done
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: results, path: "*.*" }

@@ -38,7 +38,7 @@ public class MainActivity extends Activity {
 
         LinearLayout page = findViewById(R.id.page);
         float d = getResources().getDisplayMetrics().density;
-        for (int i = 1; i <= 80; i++) {
+        for (int i = 1; i <= (LOG ? 400 : 80); i++) {
             TextView t = new TextView(this);
             t.setText(String.valueOf(i));
             t.setTextSize(20);

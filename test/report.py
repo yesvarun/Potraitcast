@@ -18,4 +18,4 @@ for n,t0,ys,o in sec:
         print("   steps", steps[:90])
         prev=ys[-1][1]
     else: print(f"{n:18} no movement")
-    for x in o[:8]: print("   *",x)
+    for x in o[:14]: print("   *",x)

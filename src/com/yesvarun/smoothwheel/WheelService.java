@@ -34,7 +34,8 @@ import java.util.ArrayList;
 public class WheelService extends AccessibilityService
         implements SharedPreferences.OnSharedPreferenceChangeListener {
 
-    private static final int HOLD_MS = 420, LONG_PRESS_MS = 650, LONG_PRESS_DONE_MS = 540;
+    private static final int HOLD_MS = 420, LONG_PRESS_MS = 650;
+    private static final boolean LOG = android.util.Log.isLoggable("SmoothWheel", android.util.Log.DEBUG);
     /** Hands-free slide speeds, dp per second. */
     private static final int[] AUTO_SPEED = {8, 14, 22, 35, 55, 85, 130, 200, 320};
 
@@ -157,6 +158,7 @@ public class WheelService extends AccessibilityService
         double want = left + pending;
         pending = 0;
         vel = glide.speedFor(want);
+        log("wheel " + n + " want " + (int) want + " speed " + (int) vel + " at " + (int) wx + "," + (int) wy);
         retried = false;
         flick();
     }
@@ -249,7 +251,7 @@ public class WheelService extends AccessibilityService
         long now = SystemClock.uptimeMillis();
         if (moved) { trail.add(new Pt(e.getEventTime(), e.getX(), e.getY())); replayDrag(); return; }
         if (pressPlayedAt != 0) {
-            if (now - pressPlayedAt < LONG_PRESS_DONE_MS) play(hold(a.x, a.y, LONG_PRESS_MS), null, null);
+            if (now - pressPlayedAt < ViewConfiguration.getLongPressTimeout() + 40) play(hold(a.x, a.y, LONG_PRESS_MS), null, null);
             return;
         }
         play(hold(a.x, a.y, 20), null, null);         // ordinary click
@@ -371,10 +373,12 @@ public class WheelService extends AccessibilityService
     private void play(StrokeDescription s, Runnable done, Runnable cancelled) {
         GestureDescription g = new GestureDescription.Builder().setDisplayId(displayId).addStroke(s).build();
         dispatchGesture(g, done == null && cancelled == null ? null : new GestureResultCallback() {
-            @Override public void onCompleted(GestureDescription d) { if (done != null) done.run(); }
-            @Override public void onCancelled(GestureDescription d) { if (cancelled != null) cancelled.run(); }
+            @Override public void onCompleted(GestureDescription d) { log("done"); if (done != null) done.run(); }
+            @Override public void onCancelled(GestureDescription d) { log("cancelled"); if (cancelled != null) cancelled.run(); }
         }, h);
     }
+
+    private static void log(String m) { if (LOG) android.util.Log.d("SmoothWheel", m); }
 
     private StrokeDescription hold(float x, float y, long ms) { return new StrokeDescription(dot(cx(x), cy(y)), 0, ms); }
     private static Path dot(float x, float y) { Path p = new Path(); p.moveTo(x, y); return p; }

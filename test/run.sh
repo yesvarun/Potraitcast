@@ -24,7 +24,7 @@ en(){ adb shell settings put secure enabled_accessibility_services $P/$P.WheelSe
 
 start; shot 1-off
 adb logcat -c
-move 3 3; sleep .5; mark native; wheel -1 3 .3
+move 3 3; sleep 2; mark native; wheel -1 3 .3; mark native; wheel -1 3 .3
 en; start; shot 2-on; adb shell dumpsys accessibility | grep -iE 'smoothwheel|enabled services|bound services' | cut -c1-300 | head -5
 move 3 3; sleep .5
 mark one-click; wheel -1 1 .1
@@ -39,6 +39,7 @@ mark click-after-move; move 4 4; btn 272 .06
 mark longpress; btn 272 .9; sleep .6
 mark drag; ev "1,272,1$S"; for i in $(seq 12); do move 0 -14; sleep .012; done; ev "1,272,0$S"
 mark wheel-with-jitter; for i in $(seq 8); do move 1 0; ev "2,8,-1$S"; move -1 1; sleep .09; done
+mark auto-up-first; wheel 1 3 .3
 mark auto; btn 274 .06; sleep 3; shot 3-auto; mark auto-faster; wheel -1 3 .3; sleep 3; mark auto-stop; btn 272 .05; sleep 1; mark after-stop; sleep 1
 adb shell settings put system user_rotation 1; sleep 3
 mark landscape-6; wheel 1 6 .1; sleep 1; shot 4-land
