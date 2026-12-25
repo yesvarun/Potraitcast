@@ -41,11 +41,20 @@ mark drag; ev "1,272,1$S"; for i in $(seq 12); do move 0 -14; sleep .012; done; 
 mark wheel-with-jitter; for i in $(seq 8); do move 1 0; ev "2,8,-1$S"; move -1 1; sleep .09; done
 mark auto-up-first; wheel 1 3 .3
 mark auto; btn 274 .06; sleep 3; shot 3-auto; mark auto-faster; wheel -1 3 .3; sleep 3; mark auto-stop; btn 272 .05; sleep 1; mark after-stop; sleep 1
-adb shell settings put system user_rotation 1; sleep 3
+adb shell wm user-rotation lock 1; sleep 4; adb shell dumpsys window displays | grep -m1 -o 'cur=[0-9x]*'
 mark landscape-6; wheel 1 6 .1; sleep 1; shot 4-land
-adb shell settings put system user_rotation 0; sleep 2
+mark landscape-click; btn 272 .06
+mark landscape-auto; btn 274 .06; sleep 1; shot 7-land-auto; sleep 9; btn 272 .05; sleep 1
+adb shell wm user-rotation lock 0; sleep 3
 mark rightclick; btn 273 .06; sleep 1.5; adb shell dumpsys activity activities | grep -m1 ResumedActivity
 adb shell am start -W -a android.settings.SETTINGS >/dev/null; sleep 2; shot 5-settings; wheel -1 4 .15; sleep 1.5; shot 6-settings-scrolled
 adb logcat -d -v epoch -s SmoothWheel:D AndroidRuntime:E MotionEventInjector:W > log.txt
 exec 9>&-
 cat uinput.log
+
+# Pass / fail
+fail=0; need(){ python3 test/report.py log.txt | grep -A16 "^$1 " | grep -qE "$2" || { echo "FAILED: $1"; fail=1; }; }
+need one-click "frames= *([89]|[1-9][0-9])"; need slow-5 "frames= *[1-9][0-9]"; need click "click "; need longpress "long "
+need drag "moved"; need auto "frames= *[1-9][0-9]"; need landscape-6 "frames= *[1-9][0-9]"; need landscape-click "click "; need landscape-auto "frames= *[1-9][0-9]"
+grep -q "FATAL" log.txt && { echo "FAILED: crash"; fail=1; }
+exit $fail
