@@ -55,5 +55,5 @@ jobs:
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release create "smooth-wheel-${{ github.run_number }}" SmoothWheel.apk -R "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --latest=false --title "Smooth Wheel 1.0 (build ${{ github.run_number }})" \
-            --notes "Mouse wheel to smooth finger slide. Android 14 or newer."
+            --target "$GITHUB_SHA" --latest=false --title "Smooth Wheel 1.1 (build ${{ github.run_number }})" \
+            --notes "Slow slide: choose lines per wheel click and speed. Android 14 or newer."

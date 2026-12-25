@@ -46,6 +46,10 @@ mark landscape-6; wheel 1 6 .1; sleep 1; shot 4-land
 mark landscape-click; btn 272 .06
 mark landscape-auto; btn 274 .06; sleep 1; shot 7-land-auto; sleep 9; btn 272 .05; sleep 1
 adb shell wm user-rotation lock 0; sleep 3
+mark flick-mode-setup
+adb shell 'f=/data/data/com.yesvarun.smoothwheel/shared_prefs/wheel.xml; mkdir -p $(dirname $f); echo "<map><int name=\"lines\" value=\"6\" /><int name=\"speed\" value=\"8\" /></map>" > $f; chmod 666 $f; chown -R $(stat -c %u:%g /data/data/com.yesvarun.smoothwheel) $(dirname $f); restorecon -R $(dirname $f)'
+adb shell am force-stop $P; en; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 3; shot 8-controls
+mark lines6-speed8; wheel -1 1 .1
 mark rightclick; btn 273 .06; sleep 1.5; adb shell dumpsys activity activities | grep -m1 ResumedActivity
 adb shell am start -W -a android.settings.SETTINGS >/dev/null; sleep 2; shot 5-settings; wheel -1 4 .15; sleep 1.5; shot 6-settings-scrolled
 adb logcat -d -v epoch -s SmoothWheel:D AndroidRuntime:E MotionEventInjector:W > log.txt
@@ -53,8 +57,8 @@ exec 9>&-
 cat uinput.log
 
 # Pass / fail
-fail=0; need(){ python3 test/report.py log.txt | grep -A16 "^$1 " | grep -qE "$2" || { echo "FAILED: $1"; fail=1; }; }
+fail=0; python3 test/report.py log.txt --check || fail=1; need(){ python3 test/report.py log.txt | grep -A16 "^$1 " | grep -qE "$2" || { echo "FAILED: $1"; fail=1; }; }
 need one-click "frames= *([89]|[1-9][0-9])"; need slow-5 "frames= *[1-9][0-9]"; need click "click "; need longpress "long "
-need drag "moved"; need auto "frames= *[1-9][0-9]"; need landscape-6 "frames= *[1-9][0-9]"; need landscape-click "click "; need landscape-auto "frames= *[1-9][0-9]"
+need drag "moved"; need auto "frames= *[1-9][0-9]"; need landscape-6 "frames= *[1-9][0-9]"; need landscape-click "click "; need landscape-auto "frames= *[1-9][0-9]"; need lines6-speed8 "frames= *([89]|[1-9][0-9])"
 grep -q "FATAL" log.txt && { echo "FAILED: crash"; fail=1; }
 exit $fail

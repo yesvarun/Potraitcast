@@ -10,7 +10,7 @@
     <TextView style="@style/Body" android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:text="Your mouse wheel, gliding like a finger." android:layout_marginBottom="20dp"/>
 
-    <LinearLayout style="@style/Card">
+    <LinearLayout android:id="@+id/statusCard" style="@style/Card">
       <TextView android:id="@+id/status" style="@style/Head" android:layout_width="match_parent" android:layout_height="wrap_content"/>
       <TextView android:id="@+id/statusHelp" style="@style/Body" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"/>
       <Button android:id="@+id/enable" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="16dp"
@@ -19,16 +19,31 @@
           android:textColor="@color/accent" android:textAllCaps="false" android:textSize="15sp" android:text="Switch is greyed out? Open App info"/>
     </LinearLayout>
 
+    <LinearLayout android:id="@+id/controls" style="@style/Card">
+      <TextView style="@style/Head" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Slide per wheel click"/>
+      <TextView android:id="@+id/linesNote" style="@style/Body" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="How far the page moves"/>
+      <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:layout_marginTop="8dp" android:layout_marginBottom="18dp">
+        <Button android:id="@+id/linesLess" style="@style/Step" android:text="−" android:contentDescription="Less"/>
+        <TextView android:id="@+id/linesValue" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:textSize="22sp" android:textColor="@color/ink" android:fontFamily="sans-serif-medium"/>
+        <Button android:id="@+id/linesMore" style="@style/Step" android:text="+" android:contentDescription="More"/>
+      </LinearLayout>
+      <TextView style="@style/Head" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Slide speed"/>
+      <TextView android:id="@+id/speedNote" style="@style/Body" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="1 is slowest, 10 is fastest"/>
+      <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:layout_marginTop="8dp" android:layout_marginBottom="18dp">
+        <Button android:id="@+id/speedLess" style="@style/Step" android:text="−" android:contentDescription="Less"/>
+        <TextView android:id="@+id/speedValue" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:textSize="22sp" android:textColor="@color/ink" android:fontFamily="sans-serif-medium"/>
+        <Button android:id="@+id/speedMore" style="@style/Step" android:text="+" android:contentDescription="More"/>
+      </LinearLayout>
+      <Button android:id="@+id/defaults" style="?android:attr/borderlessButtonStyle" android:layout_width="match_parent" android:layout_height="48dp"
+          android:textColor="@color/accent" android:textAllCaps="false" android:textSize="15sp" android:text="Back to 3 lines, speed 3"/>
+    </LinearLayout>
+
     <LinearLayout style="@style/Card">
-      <TextView android:id="@+id/distLabel" style="@style/Head" android:layout_width="match_parent" android:layout_height="wrap_content"/>
-      <TextView style="@style/Body" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="How far the page glides for one wheel click"/>
-      <SeekBar android:id="@+id/dist" android:layout_width="match_parent" android:layout_height="48dp"/>
-      <TextView android:id="@+id/boostLabel" style="@style/Head" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp"/>
-      <TextView style="@style/Body" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Extra distance when you spin the wheel quickly"/>
-      <SeekBar android:id="@+id/boost" android:layout_width="match_parent" android:layout_height="48dp"/>
       <Switch android:id="@+id/reverse" style="@style/Head" android:layout_width="match_parent" android:layout_height="52dp" android:text="Reverse wheel direction"/>
       <Switch android:id="@+id/rightBack" style="@style/Head" android:layout_width="match_parent" android:layout_height="52dp" android:text="Right-click goes Back"/>
       <TextView style="@style/Body" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="When off, right-click is a long press."/>
+      <Switch android:id="@+id/flick" style="@style/Head" android:layout_width="match_parent" android:layout_height="52dp" android:text="Long glide" android:layout_marginTop="8dp"/>
+      <TextView style="@style/Body" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="The old fast, flowing scroll. Lines and speed above are not used while this is on."/>
     </LinearLayout>
 
     <LinearLayout style="@style/Card">

@@ -13,11 +13,12 @@ import android.view.View;
 import android.view.accessibility.AccessibilityManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 
-import java.util.function.IntConsumer;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.IntFunction;
 
 public class MainActivity extends Activity {
     private static final boolean LOG = Log.isLoggable("SmoothWheel", Log.DEBUG);
@@ -28,8 +29,15 @@ public class MainActivity extends Activity {
         setContentView(R.layout.main);
         prefs = Prefs.get(this);
 
-        slider(R.id.dist, R.id.distLabel, Prefs.DIST, Prefs.DIST_MIN, Prefs.DIST_MAX, Prefs.DIST_DEF, "Slide per click: %d");
-        slider(R.id.boost, R.id.boostLabel, Prefs.BOOST, Prefs.BOOST_MIN, Prefs.BOOST_MAX, Prefs.BOOST_DEF, "Fast-spin boost: %d%%");
+        stepper(R.id.linesLess, R.id.linesValue, R.id.linesMore, Prefs.LINES, Prefs.LINES_MIN, Prefs.LINES_MAX, Prefs.LINES_DEF,
+                v -> v == 1 ? "1 line" : v + " lines");
+        stepper(R.id.speedLess, R.id.speedValue, R.id.speedMore, Prefs.SPEED, 1, Prefs.SPEEDS.length, Prefs.SPEED_DEF,
+                v -> v + (v <= 2 ? "  very slow" : v <= 4 ? "  slow" : v <= 7 ? "  medium" : "  fast"));
+        findViewById(R.id.defaults).setOnClickListener(v -> {
+            prefs.edit().remove(Prefs.LINES).remove(Prefs.SPEED).apply();
+            for (Runnable r : refresh) r.run();
+        });
+        toggle(R.id.flick, Prefs.FLICK, false);
         toggle(R.id.reverse, Prefs.REVERSE, false);
         toggle(R.id.rightBack, Prefs.RIGHT_BACK, true);
 
@@ -73,6 +81,13 @@ public class MainActivity extends Activity {
         Button btn = findViewById(R.id.enable);
         boolean granted = serviceOn(), on = prefs.getBoolean(Prefs.ON, true);
         findViewById(R.id.appInfo).setVisibility(granted ? View.GONE : View.VISIBLE);
+        // Once it is on, the controls come first
+        LinearLayout page = findViewById(R.id.page);
+        View card = findViewById(R.id.statusCard), controls = findViewById(R.id.controls);
+        if (page.indexOfChild(card) < page.indexOfChild(controls) == granted) {
+            page.removeView(card);
+            page.addView(card, page.indexOfChild(controls) + (granted ? 1 : 0));
+        }
         if (!granted) {
             s.setText("One switch to turn on");
             help.setText("Open Accessibility, tap Installed apps, choose Smooth Wheel and turn it on.\n\n"
@@ -88,21 +103,21 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void slider(int bar, int label, String key, int min, int max, int def, String fmt) {
-        SeekBar s = findViewById(bar);
-        TextView l = findViewById(label);
-        IntConsumer show = v -> l.setText(String.format(fmt, v));
-        s.setMin(min); s.setMax(max);
-        s.setProgress(prefs.getInt(key, def));
-        show.accept(s.getProgress());
-        s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar b, int v, boolean user) {
-                show.accept(v);
-                if (user) prefs.edit().putInt(key, v).apply();
-            }
-            @Override public void onStartTrackingTouch(SeekBar b) {}
-            @Override public void onStopTrackingTouch(SeekBar b) {}
-        });
+    private final List<Runnable> refresh = new ArrayList<>();
+
+    private void stepper(int less, int value, int more, String key, int min, int max, int def, IntFunction<String> text) {
+        TextView t = findViewById(value);
+        View minus = findViewById(less), plus = findViewById(more);
+        Runnable show = () -> {
+            int v = prefs.getInt(key, def);
+            t.setText(text.apply(v));
+            minus.setEnabled(v > min); minus.setAlpha(v > min ? 1 : .35f);
+            plus.setEnabled(v < max); plus.setAlpha(v < max ? 1 : .35f);
+        };
+        minus.setOnClickListener(v -> { prefs.edit().putInt(key, Math.max(min, prefs.getInt(key, def) - 1)).apply(); show.run(); });
+        plus.setOnClickListener(v -> { prefs.edit().putInt(key, Math.min(max, prefs.getInt(key, def) + 1)).apply(); show.run(); });
+        refresh.add(show);
+        show.run();
     }
 
     private void toggle(int id, String key, boolean def) {

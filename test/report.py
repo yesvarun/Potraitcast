@@ -19,3 +19,13 @@ for n,t0,ys,o in sec:
         prev=ys[-1][1]
     else: print(f"{n:18} no movement")
     for x in o[:14]: print("   *",x)
+
+if '--check' in sys.argv:
+    # 3 lines = 60dp at 2.625 px/dp = 157 px, at 80 dp/s
+    ok=True
+    for n,t0,ys,o in sec:
+        if n!='one-click': continue
+        d=max(y for _,y in ys)-min(y for _,y in ys) if ys else 0; ms=(ys[-1][0]-ys[0][0])*1000 if ys else 0
+        good=120<=d<=175 and ms>=600
+        print('CHECK one-click distance',d,'px, duration',round(ms),'ms','OK' if good else 'FAILED: too long or too quick'); ok&=good
+    sys.exit(0 if ok else 1)

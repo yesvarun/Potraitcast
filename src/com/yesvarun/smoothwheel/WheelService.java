@@ -27,7 +27,8 @@ import java.util.ArrayList;
 /**
  * Receives every mouse event (Android then hides them from apps) and plays them back as touches.
  *
- * Wheel: one short flick whose speed is chosen so the app's own fling covers the wanted distance.
+ * Wheel, normal: the finger moves the chosen number of lines at the chosen speed, stops, and only
+ * then lifts, so the page cannot run on. Wheel, long glide: one short flick whose speed is chosen so the app's own fling covers the wanted distance.
  * Android cancels an injected gesture whenever a real mouse event arrives, so gestures are kept
  * very short and drags are played back after the button is released.
  */
@@ -41,7 +42,8 @@ public class WheelService extends AccessibilityService
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private SharedPreferences prefs;
-    private boolean on, reverse, rightBack;
+    private boolean on, reverse, rightBack, flickMode;
+    private float linesDp, speedDp;
     private float distDp, boostMax;
 
     // Screen the mouse is on (phone, TV or DeX)
@@ -72,6 +74,10 @@ public class WheelService extends AccessibilityService
         boostMax = prefs.getInt(Prefs.BOOST, Prefs.BOOST_DEF) / 100f;
         reverse = prefs.getBoolean(Prefs.REVERSE, false);
         rightBack = prefs.getBoolean(Prefs.RIGHT_BACK, true);
+        flickMode = prefs.getBoolean(Prefs.FLICK, false);
+        linesDp = prefs.getInt(Prefs.LINES, Prefs.LINES_DEF) * Prefs.LINE_DP;
+        speedDp = Prefs.SPEEDS[Math.max(1, Math.min(Prefs.SPEEDS.length, prefs.getInt(Prefs.SPEED, Prefs.SPEED_DEF))) - 1];
+        vel = 0; slideTotal = 0;
         AccessibilityServiceInfo info = getServiceInfo();
         if (info == null) return;
         int want = on ? InputDevice.SOURCE_MOUSE : 0;
@@ -144,6 +150,7 @@ public class WheelService extends AccessibilityService
 
         long now = SystemClock.uptimeMillis();
         int s = n > 0 ? 1 : -1;
+        if (!flickMode) { slowWheel(e, Math.abs(n), s, horiz, now); return; }
         long gap = now - lastNotchAt;
         lastNotchAt = now;
         double boost = 1;
@@ -161,6 +168,81 @@ public class WheelService extends AccessibilityService
         log("wheel " + n + " want " + (int) want + " speed " + (int) vel + " at " + (int) wx + "," + (int) wy);
         retried = false;
         flick();
+    }
+
+    // -- slow slide: planned as (time, distance) points, so what is left is known at any moment
+
+    private static final int LIFT_MS = 60, EASE_IN_MS = 96;
+    private final float[] planT = new float[16], planD = new float[16];
+    private int planN;
+    private double slideTotal;      // px planned for the current slide, 0 = none
+
+    private double slideDone(long now) {
+        float t = now - flickAt - 10;
+        for (int i = 1; i < planN; i++)
+            if (t < planT[i]) return Math.max(0, planD[i - 1] + (planD[i] - planD[i - 1]) * Math.max(0, t - planT[i - 1]) / (planT[i] - planT[i - 1]));
+        return slideTotal;
+    }
+
+    private void slowWheel(MotionEvent e, double n, int s, boolean horiz, long now) {
+        double click = linesDp * density, left = 0;
+        boolean same = s == dir && horiz == horizontal;
+        if (slideTotal > 0 && same) left = slideTotal - slideDone(now);
+        if (!same || now - lastNotchAt > 400) pending = 0;
+        lastNotchAt = now;
+        pending += Math.min(n, 2) * click;
+        dir = s; horizontal = horiz; wx = e.getX(); wy = e.getY();
+        if (pending < 4 * density) return;
+        // Never store more than two clicks, so the page stops soon after the wheel does
+        double want = Math.min(left + pending, Math.max(2 * click, pending));
+        pending = 0;
+        retried = false;
+        slide(want, left > 1);
+    }
+
+    private void slide(double want, boolean moving) {
+        h.removeCallbacks(retry);
+        int size = horizontal ? width : height;
+        float dist = (float) Math.min(want, 0.7 * size - slop);
+        float v = speedDp * density / 1000;                       // px per ms
+        // Speed up briefly from rest, run level, then slow down over the last part
+        float out = Math.min(dist * 0.4f, v * 260), in = moving ? 0 : Math.min(dist * 0.2f, v * EASE_IN_MS / 2);
+        planN = 0; plan(0, 0);
+        if (in > 0) { float t = 2 * in / v; for (int i = 1; i <= 3; i++) plan(t * i / 3, in * i * i / 9f); }
+        plan(planT[planN - 1] + (dist - in - out) / v, dist - out);
+        float t0 = planT[planN - 1], t = 2 * out / v;
+        for (int i = 1; i <= 6; i++) { float r = 1 - i / 6f; plan(t0 + t * i / 6, dist - out * r * r); }
+        slideTotal = dist;
+        log("slide " + (int) dist + "px in " + (int) planT[planN - 1] + "ms");
+
+        final int id = ++flickId;
+        Runnable cancelled = () -> { if (id == flickId && !retried) h.postDelayed(retry, 14); };
+        float x = wx, y = wy, start = slop + 1;
+        if (horizontal) x = roomFor(wx, dist + start, width); else y = roomFor(wy, dist + start, height);
+        x = q(clamp(x, 1, width - 2)); y = q(clamp(y, 1, height - 2));
+        flickAt = SystemClock.uptimeMillis();
+        // First get past the "is this a tap?" distance; apps do not count it as scrolling
+        float at = 0;
+        StrokeDescription st = null;
+        for (int i = 0; i < planN; i++) {
+            float to = start + planD[i];
+            long ms = i == 0 ? 10 : Math.max(1, Math.round(planT[i]) - Math.round(planT[i - 1]));
+            Path p = along(x, y, at, to);
+            st = st == null ? new StrokeDescription(p, 0, ms, true) : st.continueStroke(p, 0, ms, true);
+            play(st, null, i == 0 ? cancelled : null);
+            at = to;
+        }
+        play(st.continueStroke(along(x, y, at, at), 0, LIFT_MS, false), null, cancelled);   // rest, then lift: no fling
+    }
+
+    private void plan(float t, float d) { planT[planN] = t; planD[planN++] = d; }
+
+    private Path along(float x, float y, float from, float to) {
+        Path p = new Path();
+        float a = q((horizontal ? x : y) + dir * from), b = q((horizontal ? x : y) + dir * to);
+        a = Math.max(0, a); b = Math.max(0, b);
+        if (horizontal) { p.moveTo(a, y); if (b != a) p.lineTo(b, y); } else { p.moveTo(x, a); if (b != a) p.lineTo(x, b); }
+        return p;
     }
 
     private void flick() {
@@ -181,7 +263,13 @@ public class WheelService extends AccessibilityService
     }
 
     private final Runnable retry = this::retryFlick;
-    private void retryFlick() { retried = true; if (vel > 0 && button == 0 && auto == 0) flick(); }
+    private void retryFlick() {
+        retried = true;
+        if (button != 0 || auto != 0) return;
+        if (flickMode) { if (vel > 0) flick(); return; }
+        double left = slideTotal - slideDone(SystemClock.uptimeMillis());
+        if (left > 2 * density) slide(left, true);
+    }
 
     /** Start at the pointer; shift only as much as needed for the flick to stay clear of the edges. */
     private float roomFor(float at, float len, int size) {
@@ -203,7 +291,7 @@ public class WheelService extends AccessibilityService
 
     private void onPress(MotionEvent e) {
         useDisplayOf(e);
-        vel = 0; pending = 0;
+        vel = 0; pending = 0; slideTotal = 0;
         flickId++;
         h.removeCallbacks(retry);
         if (auto != 0) { stopAuto(); button = -1; return; }
@@ -301,8 +389,8 @@ public class WheelService extends AccessibilityService
     private long legEnds;
 
     private void startAuto(float x, float y) {
-        auto = 3; ax = x; ay = y;
-        showPill("Sliding ↓  speed 3   ·   wheel changes speed, click stops", 2600);
+        auto = 2; ax = x; ay = y;
+        showPill("Sliding ↓  speed 2   ·   wheel changes speed, click stops", 2600);
         restartLeg();
     }
 
