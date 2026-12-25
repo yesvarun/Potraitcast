@@ -173,12 +173,14 @@ public class WheelService extends AccessibilityService
     // -- slow slide: planned as (time, distance) points, so what is left is known at any moment
 
     private static final int LIFT_MS = 60, EASE_IN_MS = 96;
+    /** Android predicts touch movement ahead, except between samples under 2 ms apart; a slower jump overshoots. */
+    private static final int JUMP_MS = 1;
     private final float[] planT = new float[16], planD = new float[16];
     private int planN;
     private double slideTotal;      // px planned for the current slide, 0 = none
 
     private double slideDone(long now) {
-        float t = now - flickAt - 10;
+        float t = now - flickAt - JUMP_MS;
         for (int i = 1; i < planN; i++)
             if (t < planT[i]) return Math.max(0, planD[i - 1] + (planD[i] - planD[i - 1]) * Math.max(0, t - planT[i - 1]) / (planT[i] - planT[i - 1]));
         return slideTotal;
@@ -226,7 +228,7 @@ public class WheelService extends AccessibilityService
         StrokeDescription st = null;
         for (int i = 0; i < planN; i++) {
             float to = start + planD[i];
-            long ms = i == 0 ? 10 : Math.max(1, Math.round(planT[i]) - Math.round(planT[i - 1]));
+            long ms = i == 0 ? JUMP_MS : Math.max(1, Math.round(planT[i]) - Math.round(planT[i - 1]));
             Path p = along(x, y, at, to);
             st = st == null ? new StrokeDescription(p, 0, ms, true) : st.continueStroke(p, 0, ms, true);
             play(st, null, i == 0 ? cancelled : null);
@@ -434,8 +436,8 @@ public class WheelService extends AccessibilityService
             // Get past the "is this a tap?" distance at once, unless the page is still coasting
             if (fresh || v < minFling * 1.3f) {
                 float to = q(legAt + s * (slop + 1));
-                leg = new StrokeDescription(line(cx(ax), legAt, to), 0, 10, true);
-                legAt = to; legEnds += 10;
+                leg = new StrokeDescription(line(cx(ax), legAt, to), 0, JUMP_MS, true);
+                legAt = to; legEnds += JUMP_MS;
                 play(leg, null, again);
             }
         }

@@ -26,6 +26,6 @@ if '--check' in sys.argv:
     for n,t0,ys,o in sec:
         if n!='one-click': continue
         d=max(y for _,y in ys)-min(y for _,y in ys) if ys else 0; ms=(ys[-1][0]-ys[0][0])*1000 if ys else 0
-        good=120<=d<=175 and ms>=600
-        print('CHECK one-click distance',d,'px, duration',round(ms),'ms','OK' if good else 'FAILED: too long or too quick'); ok&=good
+        back=min([b[1]-a[1] for a,b in zip(ys,ys[1:])] or [0]); good=120<=d<=175 and ms>=600 and back>=-2
+        print('CHECK one-click distance',d,'px, duration',round(ms),'ms, backward step',back,'OK' if good else 'FAILED: too long or too quick'); ok&=good
     sys.exit(0 if ok else 1)
