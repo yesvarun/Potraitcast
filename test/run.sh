@@ -18,13 +18,14 @@ move(){ ev "2,0,$1,2,1,$2$S"; }
 btn(){ ev "1,$1,1$S"; sleep $2; ev "1,$1,0$S"; }
 mark(){ sleep 1.6; adb shell log -t SmoothWheel -p d "== $1"; sleep .2; }
 shot(){ adb exec-out screencap -p > "$1.png"; }
-start(){ adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 2; }
+# never force-stop once the service is on: Android switches the service off with it
+start(){ adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 2; }
 en(){ adb shell settings put secure enabled_accessibility_services $P/$P.WheelService; adb shell settings put secure accessibility_enabled 1; sleep 3; }
 
 start; shot 1-off
 adb logcat -c
 move 3 3; sleep .5; mark native; wheel -1 3 .3
-en; start; shot 2-on; adb shell dumpsys accessibility | grep -iE "smoothwheel|service\[" | head
+en; start; shot 2-on; adb shell dumpsys accessibility | grep -iE 'smoothwheel|enabled services|bound services' | cut -c1-300 | head -5
 move 3 3; sleep .5
 mark one-click; wheel -1 1 .1
 mark one-click; wheel -1 1 .1

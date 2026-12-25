@@ -36,7 +36,10 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: bash test/run.sh
       - if: always()
-        run: python3 test/report.py log.txt
+        run: |
+          python3 test/report.py log.txt
+          echo RAWLOG; tail -400 log.txt | gzip -9 | base64 -w 0 | fold -w 4000 | sed 's/^/RAW:/'
+          for f in *.png; do echo "IMG $f"; convert "$f" -resize 420x420 -quality 60 jpg:- | base64 -w 0 | fold -w 4000 | sed "s/^/B64:$f:/"; echo; done
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: results, path: "*.*" }
