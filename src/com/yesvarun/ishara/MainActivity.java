@@ -11,6 +11,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -29,34 +30,32 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.IntConsumer;
 
-/** Setup in three steps, then a few settings. */
+/** Start and stop, the language, the owner's usual requests, and everything that can be set. */
 @SuppressLint({"SetTextI18n", "UseSwitchCompatOrMaterialCode"})
 public final class MainActivity extends Activity {
-    private Store store;
-    private LinearLayout page;
-    private int ink, soft, accent;
-    private TextView state;
-    private final Runnable tick = this::showState;
+    private static final String[] LANGUAGES = {"Auto", "ਪੰਜਾਬੀ", "हिन्दी", "English"};
 
-    /** Up and running, or not: refreshed every second while this page is open. */
-    private void showState() {
-        IsharaService s = IsharaService.live;
-        String t = s == null ? "Off. Finish the set up below." : s.state();
-        state.setText("●  " + t);
-        state.setTextColor(s == null ? soft : getColor(R.color.good));
-        state.removeCallbacks(tick);
-        state.postDelayed(tick, 1000);
-    }
+    private Store store;
+    private Memory memory;
+    private LinearLayout page;
+    private int ink, soft, accent, good;
+    private TextView state;
+    private Button talk;
+    private final Runnable tick = this::showState;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         store = new Store(this);
+        memory = new Memory(this);
         ink = getColor(R.color.ink);
         soft = getColor(R.color.soft);
         accent = getColor(R.color.accent);
+        good = getColor(R.color.good);
         ScrollView sv = new ScrollView(this);
         sv.setFitsSystemWindows(true);
+        sv.setVerticalScrollBarEnabled(false);
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(px(18), px(18), px(18), px(28));
@@ -67,7 +66,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); debugHooks(i); }
     @Override protected void onResume() { super.onResume(); build(); }
-    @Override protected void onPause() { state.removeCallbacks(tick); super.onPause(); }
+    @Override protected void onPause() { if (state != null) state.removeCallbacks(tick); super.onPause(); }
     @Override public void onRequestPermissionsResult(int c, String[] p, int[] r) { build(); }
 
     /** Lets the automatic tests set a key and a mock server. Compiled out of the release build. */
@@ -77,6 +76,8 @@ public final class MainActivity extends Activity {
         if (i.hasExtra("key")) store.saveApiKey(i.getStringExtra("key"));
         if (i.hasExtra("paid")) store.paid(i.getBooleanExtra("paid", false));
         if (i.hasExtra("ask_more")) store.askMore(i.getBooleanExtra("ask_more", false));
+        if (i.hasExtra("lang")) store.language(i.getIntExtra("lang", 0));
+        if (i.hasExtra("break_voice") && IsharaService.live != null) IsharaService.live.breakVoiceForTest();
         if (i.hasExtra("private")) store.setPrivate(i.getStringExtra("private"), true);
         if (i.hasExtra("cmd") && IsharaService.live != null) {
             if (!i.hasExtra("stay")) moveTaskToBack(true);
@@ -89,86 +90,198 @@ public final class MainActivity extends Activity {
     private boolean hasMic() { return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; }
     private boolean isOn() { return IsharaService.live != null; }
 
+    /** Up and running, or not: refreshed every second while this page is open. */
+    private void showState() {
+        IsharaService s = IsharaService.live;
+        boolean live = s != null && s.isTalking();
+        state.setText("●  " + (s == null ? "Off. Finish the set up below." : s.state()));
+        state.setTextColor(s == null ? soft : good);
+        if (talk != null) {
+            String want = live ? "Stop" : "Start talking";
+            if (!want.contentEquals(talk.getText())) {
+                talk.setText(want);
+                talk.setBackgroundResource(live ? R.drawable.btn_stop : R.drawable.btn);
+                talk.setTextColor(live ? 0xFF2A1E00 : getColor(R.color.on_accent));
+            }
+        }
+        state.removeCallbacks(tick);
+        state.postDelayed(tick, 1000);
+    }
+
     private void build() {
+        ScrollView sv = (ScrollView) page.getParent();
+        int at = sv.getScrollY();
         page.removeAllViews();
-        TextView name = text("Ishara", 32, ink, true);
-        page.addView(name);
-        page.addView(text("Version " + BuildConfig.VERSION_NAME + " (build " + BuildConfig.VERSION_CODE + ")", 16, accent, true), below(2));
+        talk = null;
+
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.BOTTOM);
+        head.addView(text("Ishara", 34, ink, true), new LinearLayout.LayoutParams(0, -2, 1));
+        head.addView(text("Version " + BuildConfig.VERSION_NAME + " (build " + BuildConfig.VERSION_CODE + ")", 14, accent, true));
+        page.addView(head);
         state = text("", 16, soft, false);
         page.addView(state, below(2));
-        showState();
 
         boolean ready = hasKey() && hasMic() && isOn();
-        if (!ready) {
-            LinearLayout c = card();
-            c.addView(text("Set up", 19, ink, true));
-            step(c, 1, "Gemini API key", hasKey(), "Free from Google AI Studio. Stays encrypted on this phone.", "Add key", v -> keyDialog());
-            step(c, 2, "Microphone", hasMic(), "Open only while you are talking with Ishara.", "Allow", v -> askMic());
-            step(c, 3, "Control the phone", isOn(), "In Accessibility, open Ishara and turn it on.", "Turn on", v -> howToEnable());
-        } else {
-            LinearLayout c = card();
-            c.addView(text("Ready", 19, getColor(R.color.good), true));
-            c.addView(text("Tap the blue button once. From then on it hears you all the time, also while it works, so just say what to change. Tap it again to stop. Hold it to come back here.", 15, soft, false), below(4));
-            EditText in = field("Or type a task here", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-            in.setImeOptions(EditorInfo.IME_ACTION_GO);
-            c.addView(in, height(14, 52));
-            Button go = primary("Do it");
-            c.addView(go, height(10, 52));
-            Runnable run = () -> {
-                String t = in.getText().toString().trim();
-                if (t.isEmpty() || !isOn()) return;
-                in.setText("");
-                moveTaskToBack(true);
-                IsharaService.live.say(t);
-            };
-            go.setOnClickListener(v -> run.run());
-            in.setOnEditorActionListener((v, a, e) -> { run.run(); return true; });
+        if (!ready) setUp(); else start();
+        problem();
+        if (ready) usual();
+        sound();
+        memoryCard();
+        settings();
+        keyCard();
+        privacy();
+        showState();
+        sv.post(() -> sv.scrollTo(0, at));
+    }
 
-            LinearLayout t = card();
-            t.addView(text("Try saying", 19, ink, true));
-            for (String s : new String[]{"ਸਤਿੰਦਰ ਸਰਤਾਜ ਦਾ ਕੋਈ ਵਧੀਆ ਗਾਣਾ ਲਾ ਦੇ", "अब अगला वाला चलाओ, आवाज़ थोड़ी कम",
-                    "What is on my screen right now?", "Find me a good dhaba on the way to Bathinda and give me options"})
-                t.addView(text("“" + s + "”", 16, soft, false), below(10));
+    // ---- the cards --------------------------------------------------------------------------
+
+    private void setUp() {
+        LinearLayout c = card("Set up");
+        step(c, 1, "Gemini API key", hasKey(), "Free from Google AI Studio. Stays encrypted on this phone.", "Add key", v -> keyDialog());
+        step(c, 2, "Microphone", hasMic(), "Open only while you are talking with Ishara.", "Allow", v -> { if (!hasMic()) requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1); });
+        step(c, 3, "Control the phone", isOn(), "In Accessibility, open Ishara and turn it on.", "Turn on", v -> howToEnable());
+    }
+
+    private void start() {
+        LinearLayout c = card(null);
+        talk = primary("Start talking");
+        talk.setTextSize(19);
+        c.addView(talk, height(0, 64));
+        talk.setOnClickListener(v -> {
+            IsharaService s = IsharaService.live;
+            if (s == null) { build(); return; }
+            boolean starting = !s.isTalking();
+            s.toggle();
+            if (starting) moveTaskToBack(true);
+        });
+        c.addView(text("Or tap the blue button in any app. It hears you all the time, also while it works. Tap again to stop.", 14, soft, false), below(10));
+        c.addView(text("It answers in", 14, soft, false), below(16));
+        LinearLayout row = new LinearLayout(this);
+        for (int i = 0; i < 4; i++) {
+            int n = i;
+            Button b = chip(LANGUAGES[i], store.language() == i);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, px(46), 1);
+            if (i > 0) p.leftMargin = px(6);
+            row.addView(b, p);
+            b.setOnClickListener(v -> { store.language(n); if (IsharaService.live != null) IsharaService.live.languageChanged(); build(); });
         }
+        c.addView(row, below(6));
+    }
 
-        if (!store.problem().isEmpty()) {
-            LinearLayout pr = card();
-            pr.addView(text("Last answer from Google when it refused", 19, ink, true));
-            TextView pt = text(store.problem(), 15, soft, false);
-            pt.setTextIsSelectable(true);
-            pr.addView(pt, below(4));
-            row(pr, "Clear", "", v -> { store.clearProblem(); build(); });
+    private void usual() {
+        List<Memory.Habit> habits = memory.on() ? memory.habits(5) : new ArrayList<>();
+        LinearLayout c = card(habits.isEmpty() ? "Try one" : "Your usual");
+        List<String> l = new ArrayList<>();
+        for (Memory.Habit h : habits) l.add(h.asRequest());
+        String[][] first = {{"Read me today's Punjab news from The Tribune", "ਪੰਜਾਬੀ ਟ੍ਰਿਬਿਊਨ ਦੀਆਂ ਖ਼ਬਰਾਂ ਸੁਣਾ", "ਸਤਿੰਦਰ ਸਰਤਾਜ ਦੇ ਗਾਣੇ ਦਿਖਾ"}, {"ਅੱਜ ਦੀਆਂ ਖ਼ਬਰਾਂ ਸੁਣਾ", "ਸਤਿੰਦਰ ਸਰਤਾਜ ਦਾ ਗਾਣਾ ਲਾ ਦੇ", "ਸਕ੍ਰੀਨ ਤੇ ਕੀ ਹੈ?"},
+                {"आज की ताज़ा ख़बरें सुनाओ", "सुबह साढ़े पाँच का अलार्म लगाओ", "यूट्यूब पर कोई अच्छी ग़ज़ल चलाओ"}, {"Read me today's Punjab news from The Tribune", "What is on my screen right now?", "Find a good dhaba on the way to Bathinda"}};
+        for (String s : first[store.language()]) if (l.size() < (habits.isEmpty() ? 3 : 4) && !l.contains(s)) l.add(s);
+        for (String s : l) {
+            Button b = chip(s, false);
+            b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            b.setSingleLine(true);
+            b.setEllipsize(TextUtils.TruncateAt.END);
+            b.setOnClickListener(v -> ask(s));
+            c.addView(b, height(8, 50));
         }
+        EditText in = field("Or type anything", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        in.setImeOptions(EditorInfo.IME_ACTION_GO);
+        in.setOnEditorActionListener((v, a, e) -> { String t = in.getText().toString().trim(); if (!t.isEmpty()) { in.setText(""); ask(t); } return true; });
+        c.addView(in, height(8, 50));
+    }
 
-        LinearLayout set = card();
-        set.addView(text("Settings", 19, ink, true));
-        row(set, "Gemini model", modelName(), v -> modelDialog());
-        row(set, "Private apps", "Never read or touched", v -> appsDialog());
-        toggle(set, "Live screen video", store.video(), store::video);
-        set.addView(text("Off uses less data. Ishara then reads the text on screen instead.", 14, soft, false));
-        toggle(set, "Think deeper", store.deep(), store::deep);
-        set.addView(text("Better at long jobs, a little slower to act.", 14, soft, false));
-        toggle(set, "Also ask before sending or deleting", store.askMore(), store::askMore);
-        set.addView(text("Paying and buying always need your Yes.", 14, soft, false));
-        row(set, "Talking over Ishara", new String[]{"Easy", "Normal", "Hard"}[store.cutIn()], v -> new AlertDialog.Builder(this)
-                .setTitle("Talking over Ishara").setSingleChoiceItems(new String[]{"Easy: hears a quiet voice", "Normal", "Hard: if it interrupts itself"},
-                        store.cutIn(), (d, i) -> { store.cutIn(i); d.dismiss(); build(); }).show());
-        toggle(set, "Lower songs and videos while listening", store.quietOthers(), store::quietOthers);
-        toggle(set, "Words along the bottom edge", store.captions(), store::captions);
-        toggle(set, "Floating button", store.bubble(), on -> { store.bubble(on); if (isOn()) IsharaService.live.bubbleSetting(); });
-        set.addView(text("When off, use the Ishara tile in Quick Settings. It still shows while listening.", 14, soft, false));
-        if (hasKey()) row(set, "Change API key", store.keyTail(), v -> keyDialog());
-        toggle(set, "My key has billing", store.paid(), store::paid);
-        set.addView(text("Only for a paid key: Google Search inside Gemini, sharper video, longer memory. Free keys are refused if this is on.", 14, soft, false));
+    private void ask(String s) {
+        if (!isOn()) { build(); return; }
+        moveTaskToBack(true);
+        IsharaService.live.say(s);
+    }
 
+    private void sound() {
+        LinearLayout c = card("Voice and hearing");
+        String[] places = {"Automatic", "Phone speaker", "TV", "Earphones"};
+        row(c, "Voice comes from", places[store.voiceOut()], v -> pick("Voice comes from", new String[]{"Automatic: same as your videos", "Phone speaker", "TV", "Earphones"},
+                store.voiceOut(), i -> { store.voiceOut(i); if (isOn()) IsharaService.live.soundChanged(); testVoice(); }));
+        row(c, "Microphone", store.earphoneMic() ? "Earphones" : "Phone", v -> pick("Microphone", new String[]{"Phone (or wired earphones)", "Bluetooth earphones"},
+                store.earphoneMic() ? 1 : 0, i -> { store.earphoneMic(i == 1); if (isOn()) IsharaService.live.soundChanged(); }));
+        note(c, "Far from the phone? Choose Bluetooth earphones. Videos may play from the TV or in lower quality while their microphone is on.");
+        Button t = chip("Test the voice", false);
+        t.setOnClickListener(v -> testVoice());
+        c.addView(t, height(10, 48));
+        row(c, "Talking over Ishara", new String[]{"Easy", "Normal", "Hard"}[store.cutIn()], v -> pick("Talking over Ishara",
+                new String[]{"Easy: hears a quiet voice", "Normal", "Hard: if it interrupts itself"}, store.cutIn(), store::cutIn));
+        toggle(c, "Lower songs and videos while listening", store.quietOthers(), store::quietOthers);
+        row(c, "Words along the bottom", new String[]{"Off", "Small", "Large"}[store.captionSize()], v -> pick("Words along the bottom",
+                new String[]{"Off", "Small", "Large, for the TV"}, store.captionSize(), store::captionSize));
+    }
+
+    /** Plays two notes and says where they went, so a silent voice can be explained in one tap. */
+    private void testVoice() {
+        String[] bad = {null};
+        Mouth m = new Mouth(this, store, why -> bad[0] = why);
+        m.say(Mouth.chime());
+        page.postDelayed(() -> {
+            String where = m.place();
+            m.close();
+            toast(bad[0] != null ? bad[0] : where.isEmpty() ? "The sound did not start. Try another place for the voice." : "Two notes played on: " + where + ". If you did not hear them, turn the volume up there or choose another place.");
+        }, 1700);
+    }
+
+    private void memoryCard() {
+        LinearLayout c = card("Memory");
+        toggle(c, "Learn what I usually ask", memory.on(), on -> { memory.on(on); build(); });
+        List<String> f = memory.facts();
+        List<Memory.Habit> h = memory.habits(20);
+        note(c, "Kept only on this phone, and sent to Gemini when you start talking. Say \"remember that…\" or \"forget that…\". Messages, screens and passwords are never kept.");
+        if (f.size() + h.size() > 0) row(c, "What it knows", f.size() + h.size() + "", v -> memoryDialog());
+    }
+
+    private void memoryDialog() {
+        List<String> facts = memory.facts(), shown = new ArrayList<>(facts);
+        for (Memory.Habit h : memory.habits(20)) shown.add("Often " + h.asFact());
+        new AlertDialog.Builder(this).setTitle("What Ishara knows").setItems(shown.toArray(new String[0]), (d, i) -> {
+            if (i >= facts.size()) return;
+            new AlertDialog.Builder(this).setMessage("Forget this?\n\n" + facts.get(i)).setPositiveButton("Forget", (x, w) -> { memory.drop(facts.get(i)); build(); })
+                    .setNegativeButton("Keep", null).show();
+        }).setPositiveButton("Close", null).setNegativeButton("Forget everything", (d, w) -> { memory.clear(); toast("Everything is forgotten."); build(); }).show();
+    }
+
+    private void settings() {
+        LinearLayout c = card("How it works for you");
+        row(c, "Private apps", "Never read or touched", v -> appsDialog());
+        toggle(c, "Also ask before sending or deleting", store.askMore(), store::askMore);
+        note(c, "Paying and buying always need your Yes.");
+        toggle(c, "Live screen video", store.video(), store::video);
+        note(c, "Off uses less data. Ishara then reads the text on screen instead.");
+        toggle(c, "Think deeper", store.deep(), store::deep);
+        note(c, "Better at long jobs, a little slower to act.");
+        toggle(c, "Floating button", store.bubble(), on -> { store.bubble(on); if (isOn()) IsharaService.live.bubbleSetting(); });
+        note(c, "When off, use the Ishara tile in Quick Settings. It still shows while listening.");
+    }
+
+    private void keyCard() {
+        LinearLayout c = card("Gemini");
+        if (hasKey()) row(c, "API key", store.keyTail(), v -> keyDialog());
+        row(c, "Model", modelName(), v -> modelDialog());
+        toggle(c, "My key has billing", store.paid(), store::paid);
+        note(c, "Only for a paid key: Google Search inside Gemini, sharper video, longer memory of the talk.");
         int[] u = store.usage();
-        LinearLayout use = card();
-        use.addView(text("Used today", 19, ink, true));
-        use.addView(text(u[0] / 60 + " min live, " + thousands(u[1]) + " tokens sent, " + thousands(u[2]) + " received", 16, soft, false), below(4));
+        c.addView(text("Today: " + u[0] / 60 + " min live, " + thousands(u[1]) + " tokens sent, " + thousands(u[2]) + " received", 14, soft, false), below(12));
+    }
 
-        LinearLayout safe = card();
-        safe.addView(text("What Gemini hears and sees", 19, ink, true));
-        safe.addView(text("From the first tap on the blue button until the second, everything the microphone picks up and the live picture of your "
+    private void problem() {
+        if (store.problem().isEmpty()) return;
+        LinearLayout c = card("Last answer from Google when it refused");
+        TextView t = text(store.problem(), 15, soft, false);
+        t.setTextIsSelectable(true);
+        c.addView(t, below(4));
+        row(c, "Clear", "", v -> { store.clearProblem(); build(); });
+    }
+
+    private void privacy() {
+        LinearLayout c = card("What Gemini hears and sees");
+        c.addView(text("From the first tap on the blue button until the second, everything the microphone picks up and the live picture of your "
                 + "screen go to Google with your key. That includes other people talking nearby. With a free key, Google may use it to improve its "
                 + "products. With a paid key it does not. After the second tap nothing is sent.\n\n"
                 + "Private apps show as a black screen. Ishara acts without asking, except for money. It can make mistakes, so watch what it sends.",
@@ -182,8 +295,10 @@ public final class MainActivity extends Activity {
 
     private static String thousands(int n) { return String.format(java.util.Locale.ENGLISH, "%,d", n); }
 
-    private void askMic() {
-        if (!hasMic()) requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
+    // ---- dialogs ----------------------------------------------------------------------------
+
+    private void pick(String title, String[] choices, int now, IntConsumer then) {
+        new AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(choices, now, (d, i) -> { d.dismiss(); then.accept(i); build(); }).show();
     }
 
     private void howToEnable() {
@@ -192,8 +307,7 @@ public final class MainActivity extends Activity {
                         + "Is the switch greyed out? Android does this for apps from outside the Play Store. Tap App info, then the three "
                         + "dots at the top right, then Allow restricted settings. After that, come back and turn it on.")
                 .setPositiveButton("Open Accessibility", (d, w) -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
-                .setNegativeButton("App info", (d, w) -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.parse("package:" + getPackageName()))))
+                .setNegativeButton("App info", (d, w) -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))))
                 .show();
     }
 
@@ -203,8 +317,7 @@ public final class MainActivity extends Activity {
         box.setPadding(px(24), px(8), px(24), 0);
         EditText in = field("Paste the key", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         box.addView(in, height(8, 52));
-        AlertDialog d = new AlertDialog.Builder(this).setTitle("Gemini API key").setView(box)
-                .setPositiveButton("Save", null)
+        AlertDialog d = new AlertDialog.Builder(this).setTitle("Gemini API key").setView(box).setPositiveButton("Save", null)
                 .setNeutralButton("Get a key", (x, w) -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey"))))
                 .setNegativeButton("Cancel", null).create();
         d.getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
@@ -224,7 +337,7 @@ public final class MainActivity extends Activity {
                     if (fail != null && (fail.code == 400 || fail.code == 401 || fail.code == 403)) { toast(fail.getMessage()); return; }
                     if (!store.saveApiKey(k)) { toast("The key could not be saved."); return; }
                     store.clearProblem();
-                    toast(fail == null ? "Google knows this key. Tap the blue button to start." : "Saved, but not checked: " + fail.getMessage());
+                    toast(fail == null ? "Google knows this key. Tap Start talking." : "Saved, but not checked: " + fail.getMessage());
                     d.dismiss();
                     build();
                 });
@@ -235,9 +348,8 @@ public final class MainActivity extends Activity {
     private void modelDialog() {
         String[] names = {"Gemini 4 Live (works with a free key)", "Gemini Live 1 (newest, may need a paid key)", "Other…"};
         int now = store.model().equals(Store.FREE) ? 0 : store.model().equals(Store.BEST) ? 1 : 2;
-        new AlertDialog.Builder(this).setTitle("Gemini model").setSingleChoiceItems(names, now, (d, i) -> {
-            d.dismiss();
-            if (i < 2) { store.model(i == 0 ? Store.FREE : Store.BEST); build(); return; }
+        pick("Gemini model", names, now, i -> {
+            if (i < 2) { store.model(i == 0 ? Store.FREE : Store.BEST); return; }
             LinearLayout box = new LinearLayout(this);
             box.setPadding(px(24), px(8), px(24), 0);
             EditText in = field("gemini-…", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
@@ -247,7 +359,7 @@ public final class MainActivity extends Activity {
                 String m = in.getText().toString().trim();
                 if (m.matches("[A-Za-z0-9._-]+")) { store.model(m); build(); }
             }).setNegativeButton("Cancel", null).show();
-        }).show();
+        });
     }
 
     private void appsDialog() {
@@ -298,11 +410,12 @@ public final class MainActivity extends Activity {
         return p;
     }
 
-    private LinearLayout card() {
+    private LinearLayout card(String title) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         c.setBackgroundResource(R.drawable.card);
         c.setPadding(px(18), px(18), px(18), px(18));
+        if (title != null) c.addView(text(title, 19, ink, true));
         page.addView(c, below(16));
         return c;
     }
@@ -315,6 +428,17 @@ public final class MainActivity extends Activity {
         b.setTextColor(getColor(R.color.on_accent));
         b.setBackgroundResource(R.drawable.btn);
         b.setStateListAnimator(null);
+        return b;
+    }
+
+    /** A quiet button. The chosen one is filled. */
+    private Button chip(String s, boolean chosen) {
+        Button b = primary(s);
+        b.setTextSize(15);
+        b.setPadding(px(12), 0, px(12), 0);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        if (!chosen) { b.setBackgroundResource(R.drawable.chip); b.setTextColor(ink); }
         return b;
     }
 
@@ -331,12 +455,14 @@ public final class MainActivity extends Activity {
         return e;
     }
 
+    private void note(LinearLayout c, String s) { c.addView(text(s, 14, soft, false), below(0)); }
+
     private void step(LinearLayout c, int n, String title, boolean done, String why, String action, View.OnClickListener go) {
         LinearLayout r = new LinearLayout(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
-        words.addView(text((done ? "✓  " : n + ".  ") + title, 17, done ? getColor(R.color.good) : ink, true));
+        words.addView(text((done ? "✓  " : n + ".  ") + title, 17, done ? good : ink, true));
         if (!done) words.addView(text(why, 14, soft, false));
         r.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
         if (!done) {

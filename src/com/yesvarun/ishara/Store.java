@@ -103,8 +103,20 @@ final class Store {
     boolean quietOthers() { return p.getBoolean("quiet_others", true); }
     void quietOthers(boolean b) { p.edit().putBoolean("quiet_others", b).apply(); }
 
-    boolean captions() { return p.getBoolean("captions", true); }
-    void captions(boolean b) { p.edit().putBoolean("captions", b).apply(); }
+    /** 0 off, 1 small, 2 large. */
+    int captionSize() { return p.getInt("caption_size", p.getBoolean("captions", true) ? 1 : 0); }
+    void captionSize(int v) { p.edit().putInt("caption_size", v).apply(); }
+
+    /** 0 follows the owner, 1 Punjabi, 2 Hindi, 3 English. */
+    int language() { return Math.max(0, Math.min(3, p.getInt("language", 0))); }
+    void language(int v) { p.edit().putInt("language", v).apply(); }
+
+    /** Where the voice plays: see Mouth.AUTO and the others. */
+    int voiceOut() { return Math.max(0, Math.min(3, p.getInt("voice_out", 0))); }
+    void voiceOut(int v) { p.edit().putInt("voice_out", v).apply(); }
+
+    boolean earphoneMic() { return p.getBoolean("ear_mic", false); }
+    void earphoneMic(boolean b) { p.edit().putBoolean("ear_mic", b).apply(); }
 
     boolean bubble() { return p.getBoolean("bubble", true); }
     void bubble(boolean b) { p.edit().putBoolean("bubble", b).apply(); }

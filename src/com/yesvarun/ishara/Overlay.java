@@ -272,7 +272,7 @@ final class Overlay {
     void caption(String t, boolean owner) {
         main.post(() -> {
             if (!isLive || t.isEmpty()) { if (t.isEmpty()) dropCaption(); return; }
-            if (!store.captions()) return;
+            if (store.captionSize() == 0) return;
             show(t, owner ? MARIGOLD : INK, 5000);
         });
     }
@@ -289,7 +289,9 @@ final class Overlay {
         caption.setSingleLine(!whole);
         caption.setMaxLines(whole ? 2 : 1);
         caption.setEllipsize(whole ? TextUtils.TruncateAt.END : TextUtils.TruncateAt.START);
-        captionAt.height = px(whole ? 34 : 17);
+        boolean large = store.captionSize() == 2;
+        caption.setTextSize(large ? 17 : 11);
+        captionAt.height = px(whole ? large ? 52 : 34 : large ? 27 : 17);
         captionAt.y = bar >= px(16) ? bar - px(11) : 0;
         caption.setText(t);
         caption.setTextColor(color);

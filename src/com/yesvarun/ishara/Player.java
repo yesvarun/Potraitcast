@@ -4,9 +4,7 @@ import android.app.SearchManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Rect;
-import android.media.AudioAttributes;
 import android.media.AudioManager;
-import android.media.AudioPlaybackConfiguration;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -38,11 +36,7 @@ final class Player {
 
     /** Is any app playing a song or video right now? Ishara's own voice does not count. */
     boolean playing() {
-        for (AudioPlaybackConfiguration c : am.getActivePlaybackConfigurations()) {
-            int u = c.getAudioAttributes().getUsage();
-            if (u == AudioAttributes.USAGE_MEDIA || u == AudioAttributes.USAGE_GAME) return true;
-        }
-        return false;
+        return Mouth.others(am, s.mouth());
     }
 
     private boolean waitPlaying(boolean want, int ms) {

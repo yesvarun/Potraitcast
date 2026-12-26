@@ -71,6 +71,17 @@ class Talk:
             await asyncio.sleep(2); return True if not bad else ' / '.join(bad)
         if t == 'exitfull': r, s = await self.call('video', action='exit_fullscreen'); return 'Left' in r
         if t == 'ytlist': r, s = await self.call('play_youtube', query='Satinder Sartaaj live', choose=True); return '2. ' in r
+        if t == 'news':
+            r, s = await self.call('news', source='tribune', section='punjab'); r2, s = await self.call('news', story=1); r3, s = await self.call('news', source='punjabi_tribune')
+            open('news.txt', 'w').write(r + '\n=====\n' + r2[:600] + '\n=====\n' + r3[:900])
+            return '5. ' in r and len(r2) > 300 and '3. ' in r3
+        if t == 'newsagain': r, s = await self.call('news', source='tribune', section='punjab'); return '1. ' in r
+        if t == 'remember':
+            a, s = await self.call('remember', fact='Favourite singer is Satinder Sartaaj'); b, s = await self.call('remember', fact='ATM pin is 4821')
+            c, s = await self.call('remember', fact='Likes news in the morning'); d, s = await self.call('forget', what='news in the morning')
+            return a == 'Remembered.' and b.startswith('Not kept') and d.startswith('Forgot')
+        if t == 'english': r, s = await self.call('set_language', language='english'); return 'English' in r
+        if t == 'longtalk': await self.say('A long answer, to test the voice.', 6); return True
         if t == 'goaway': await self.send({'goAway': {'timeLeft': '10s'}}); return True
         if t == 'drop': asyncio.get_event_loop().call_later(0.5, self.ws.transport.abort); return True
         return False
@@ -88,6 +99,7 @@ async def serve(ws, *a):
     log('SETUP %d key=%s search=%s handle=%s model=%s tools=%d behavior=%s system=%d' % (me, headers.get('x-goog-api-key'),
         any('googleSearch' in t for t in setup['tools']), setup['sessionResumption'].get('handle'), setup['model'],
         len(setup['tools'][0]['functionDeclarations']), setup['tools'][0]['functionDeclarations'][0]['behavior'], len(setup['systemInstruction']['parts'][0]['text'])))
+    open('system.txt', 'w').write(setup['systemInstruction']['parts'][0]['text'])
     QUOTA = 'You exceeded your current quota, please check your plan and billing details.'
     if me == 1: await ws.close(1007, 'Invalid JSON payload received. Unknown name'); return      # an account without the extras
     if os.path.exists('prepay'): await ws.close(1011, 'Your prepayment credits are depleted.'); return

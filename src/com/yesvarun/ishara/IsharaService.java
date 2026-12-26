@@ -71,6 +71,21 @@ public final class IsharaService extends AccessibilityService {
 
     Hands hands() { return hands; }
     boolean isTalking() { return talk != null; }
+    Mouth mouth() { Talk t = talk; return t == null ? null : t.mouth; }
+    void breakVoiceForTest() { Mouth m = mouth(); if (m != null) m.breakForTest(); }
+
+    /** The owner chose another speaker or microphone in the middle of a conversation. */
+    void soundChanged() { Talk t = talk; if (t != null) { t.mouth.choose(); t.ears.reopen(); } }
+
+    static final String[] TONGUES = {"the language of the owner's last sentence", "Punjabi, in natural Malwai speech", "Hindi", "English"};
+
+    /** Said aloud or chosen in the app. Works at once, and stays. */
+    String setLanguage(String name) {
+        String n = name.toLowerCase(Locale.ROOT);
+        store.language(n.startsWith("pun") ? 1 : n.startsWith("hin") ? 2 : n.startsWith("eng") ? 3 : 0);
+        return "From now on answer in " + TONGUES[store.language()] + ".";
+    }
+    void languageChanged() { tell("The owner changed the language in the app. From now on answer in " + TONGUES[store.language()] + ". Do not reply to this."); }
     void bubbleSetting() { overlay.showBubble(store.bubble()); }
 
     /** Waits until the screen has been still for a moment, or the time is up. */
@@ -116,8 +131,8 @@ public final class IsharaService extends AccessibilityService {
     }
 
     private final class Talk implements LiveSession.Listener, Ears.Listener {
-        final Mouth mouth = new Mouth(IsharaService.this);
-        final Ears ears = new Ears(IsharaService.this, mouth, this);
+        final Mouth mouth = new Mouth(IsharaService.this, store, why -> overlay.caption(why, true));
+        final Ears ears = new Ears(IsharaService.this, mouth, store, this);
         final LiveSession line = new LiveSession(store, facts(), this);
         final Eyes eyes = new Eyes(IsharaService.this, store, line);
         final long began = SystemClock.elapsedRealtime();
@@ -138,7 +153,20 @@ public final class IsharaService extends AccessibilityService {
             ears.start();                       // words spoken while connecting are kept and sent
             line.connect();
             eyes.start();
+            warmUp();
             if (first != null) line.sendText(first);
+        }
+
+        /** Fetches the usual newspaper before it is asked for. */
+        private void warmUp() {
+            if (!hands.memory.on()) return;
+            for (Memory.Habit h : hands.memory.habits(6)) {
+                if (!h.kind.equals("news")) continue;
+                String w = h.what.toLowerCase(Locale.ROOT), section = w.contains(",") ? w.replaceAll(".*, | section", "") : "";
+                String source = w.startsWith("the tribune") ? "tribune" : w.replace(' ', '_');
+                new Thread(() -> { try { News.load(News.address(source, section, "")); Log.i("Ishara", "news ready " + source); } catch (java.io.IOException ignored) {} }).start();
+                return;
+            }
         }
 
         void end() {
@@ -228,6 +256,7 @@ public final class IsharaService extends AccessibilityService {
         @Override public void ended(String why) { main.post(() -> { if (mine()) stop(why); }); }
 
         // from the microphone
+        @Override public void notice(String t) { if (mine()) overlay.caption(t, true); }
         private boolean wasVoice;
         @Override public void sound(byte[] pcm) { if (mine()) line.sendAudio(pcm); }
         @Override public void level(float v, boolean voice) {
@@ -251,7 +280,7 @@ public final class IsharaService extends AccessibilityService {
         Talk t = talk;
         if (t == null) return "On. Not listening.";
         long m = (SystemClock.elapsedRealtime() - t.began) / 60000;
-        if (t.line.isReady()) return "Listening now" + (m > 0 ? ", for " + m + " min" : "") + ".";
+        if (t.line.isReady()) return "Listening now" + (m > 0 ? ", for " + m + " min" : "") + (t.mouth.place().isEmpty() ? "" : ". Voice on " + t.mouth.place()) + ".";
         return t.waitLeft() > 0 ? "Limit full. Back in " + t.waitLeft() + " s." : "Connecting to Gemini…";
     }
 
@@ -260,6 +289,10 @@ public final class IsharaService extends AccessibilityService {
         String now = new SimpleDateFormat("EEEE d MMMM yyyy, HH:mm", Locale.ENGLISH).format(new Date());
         return Prompt.SYSTEM + "\nRight now\n- It is " + now + " (" + TimeZone.getDefault().getID() + ").\n- Installed apps: "
                 + String.join(", ", Hands.appNames(this, store)) + ".\n"
-                + (store.video() ? "" : "- The owner has turned the screen video off. Use read_screen to see.\n");
+                + (store.language() == 0 ? "" : "- ANSWER ONLY IN " + (store.language() == 1 ? "PUNJABI" : store.language() == 2 ? "HINDI" : "ENGLISH")
+                        + ". The owner chose this. They may still speak Punjabi, Hindi or English to you, so understand all three, but every reply is in "
+                        + TONGUES[store.language()] + ".\n")
+                + (store.video() ? "" : "- The owner has turned the screen video off. Use read_screen to see.\n")
+                + hands.memory.forModel();
     }
 }

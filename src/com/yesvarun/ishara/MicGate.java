@@ -30,6 +30,7 @@ final class MicGate {
     }
 
     boolean isOpen() { return open; }
+    double noise() { return noise; }
 
     /**
      * @param own   how loud Ishara's own voice is being played right now, 0 when silent

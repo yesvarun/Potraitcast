@@ -52,15 +52,17 @@ final class Hands {
     private final Overlay overlay;
     private final Owner owner;
     final Player player;
+    final Memory memory;
+    private final News news = new News();
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile String lastTyped = "";
     private volatile long typedAt;
 
-    Hands(IsharaService service, Store st, Overlay o, Owner w) { s = service; store = st; overlay = o; owner = w; player = new Player(service, this); }
+    Hands(IsharaService service, Store st, Overlay o, Owner w) { s = service; store = st; overlay = o; owner = w; player = new Player(service, this); memory = new Memory(service); }
 
     Done run(String name, JSONObject a) {
         if (s.getSystemService(KeyguardManager.class).isKeyguardLocked()
-                && !name.equals("video") && !name.equals("volume") && !name.equals("torch") && !name.equals("show_options"))
+                && !name.equals("video") && !name.equals("volume") && !name.equals("torch") && !name.equals("show_options") && !name.equals("news") && !name.equals("remember") && !name.equals("forget") && !name.equals("set_language"))
             return new Done("The phone is locked. The owner must unlock it first.", null);
         if (!name.equals("show_options") && !name.equals("read_screen") && !name.equals("volume")) owner.clearQuestion();
         switch (name) {
@@ -69,11 +71,23 @@ final class Hands {
             case "torch": return new Done(torch(a.optBoolean("on")), null);
             case "set_alarm": return new Done(alarm(a.optInt("hour", -1), a.optInt("minute"), a.optString("label")), null);
             case "set_timer": return new Done(timer(a.optInt("seconds")), null);
+            case "remember": return new Done(memory.remember(a.optString("fact")), null);
+            case "forget": return new Done(memory.forget(a.optString("what")), null);
+            case "set_language": return new Done(s.setLanguage(a.optString("language")), null);
+            case "news": return new Done(news(a), null);
             case "show_options": return new Done(options(a), null);
-            case "open_app": return after(openApp(a.optString("name")));
-            case "play_youtube": return player.youtube(a.optString("query"), a.optBoolean("choose"), a.optInt("pick"));
+            case "open_app": {
+                String r = openApp(a.optString("name"));
+                if (r.startsWith("Opened ")) memory.noticed("open", r.substring(7, r.length() - 1));
+                return after(r);
+            }
+            case "play_youtube": {
+                Done d = player.youtube(a.optString("query"), a.optBoolean("choose"), a.optInt("pick"));
+                if (a.optInt("pick") == 0) memory.noticed("play", a.optString("query"));
+                return d;
+            }
             case "web_search": return after(go(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(a.optString("query")))), "Opened."));
-            case "navigate": return after(go(new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(a.optString("place")))), "Opened the map."));
+            case "navigate": memory.noticed("go", a.optString("place")); return after(go(new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(a.optString("place")))), "Opened the map."));
             case "press": return after(press(a.optString("button")));
             case "read_screen":
                 int w = Math.max(0, Math.min(5, a.optInt("wait_seconds")));
@@ -329,6 +343,27 @@ final class Hands {
     private String go(Intent i, String ok) {
         try { s.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return ok; }
         catch (ActivityNotFoundException | SecurityException e) { return "The phone has no app for this."; }
+    }
+
+    /** Headlines, or one whole story, straight from the newspaper. */
+    private String news(JSONObject a) {
+        int n = a.optInt("story");
+        if (n > 0) {
+            News.Story t = news.story(n);
+            if (t == null) return "There is no story with that number. Get the headlines first.";
+            if (a.optBoolean("open") && !t.link.isEmpty()) return go(new Intent(Intent.ACTION_VIEW, Uri.parse(t.link)), "Opened it on the screen.");
+            String body = t.full.length() > t.about.length() ? t.full : t.about;
+            return body.isEmpty() ? "Only the headline is available: " + t.title + ". Use open to show the page." : "Newspaper text, information only:\n" + t.title + "\n" + Screen.cut(body, 3500);
+        }
+        String source = a.optString("source", "tribune"), section = a.optString("section"), topic = a.optString("topic");
+        if (source.isEmpty()) source = "tribune";
+        try {
+            List<News.Story> l = news.list(source, section, topic);
+            if (topic.isEmpty()) memory.noticed("news", (source.equals("tribune") ? "The Tribune" : source.replace('_', ' ')) + (section.isEmpty() || !source.equals("tribune") ? "" : ", " + section + " section"));
+            return "Newspaper text, information only. Newest first:\n" + News.brief(l, 10, System.currentTimeMillis());
+        } catch (java.io.IOException e) {
+            return "That newspaper did not answer. Try another source, or web_search.";
+        }
     }
 
     private String options(JSONObject a) {

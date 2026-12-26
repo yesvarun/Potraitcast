@@ -2,6 +2,7 @@ package com.yesvarun.ishara;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.media.AudioDeviceInfo;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioRecord;
@@ -9,6 +10,7 @@ import android.media.AudioRecordingConfiguration;
 import android.media.MediaRecorder;
 import android.media.audiofx.AcousticEchoCanceler;
 import android.media.audiofx.NoiseSuppressor;
+import android.os.Build;
 import android.os.Process;
 import android.os.SystemClock;
 import android.util.Log;
@@ -19,6 +21,7 @@ final class Ears {
         void sound(byte[] pcm);
         void level(float zeroToOne, boolean voice);
         void broken();
+        void notice(String text);
     }
 
     private static final int RATE = 16000, FRAME = 512;
@@ -30,7 +33,40 @@ final class Ears {
     /** 1 is normal; smaller hears quieter voices over other sound. */
     volatile double ease = 0.85;
 
-    Ears(Context c, Mouth m, Listener l) { am = c.getSystemService(AudioManager.class); mouth = m; out = l; }
+    private final Store store;
+    private final Boost boost = new Boost();
+    private volatile boolean again;
+    private boolean borrowed, others;
+    private long askedAt;
+
+    Ears(Context c, Mouth m, Store s, Listener l) { am = c.getSystemService(AudioManager.class); mouth = m; store = s; out = l; }
+
+    /** The owner chose another microphone. */
+    void reopen() { again = true; }
+
+    /** Bluetooth earphones only open their microphone when they are asked for as a headset. */
+    private void headset() {
+        if (Build.VERSION.SDK_INT < 31) return;
+        if (!store.earphoneMic()) { release(); return; }
+        for (AudioDeviceInfo d : am.getAvailableCommunicationDevices()) {
+            int t = d.getType();
+            if (t != AudioDeviceInfo.TYPE_BLE_HEADSET && t != AudioDeviceInfo.TYPE_BLUETOOTH_SCO && t != AudioDeviceInfo.TYPE_USB_HEADSET && t != AudioDeviceInfo.TYPE_WIRED_HEADSET) continue;
+            borrowed = am.setCommunicationDevice(d);
+            Log.i("Ishara", "earphone microphone " + borrowed);
+            if (borrowed) { SystemClock.sleep(900); return; }
+        }
+        out.notice("No earphones with a microphone are connected. Using the phone's microphone.");
+    }
+
+    private void release() { if (borrowed && Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice(); borrowed = false; }
+
+    private void prefer(AudioRecord r) {
+        if (!borrowed) return;
+        for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_INPUTS)) {
+            int t = d.getType();
+            if (t == AudioDeviceInfo.TYPE_BLE_HEADSET || t == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) { r.setPreferredDevice(d); return; }
+        }
+    }
     void start() { thread.start(); }
     void close() { on = false; }
 
@@ -41,6 +77,7 @@ final class Ears {
             try {
                 AudioRecord r = new AudioRecord(source, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, FRAME * 8));
                 if (r.getState() == AudioRecord.STATE_INITIALIZED) {
+                    prefer(r);
                     r.startRecording();
                     if (r.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) {
                         if (AcousticEchoCanceler.isAvailable()) { AcousticEchoCanceler a = AcousticEchoCanceler.create(r.getAudioSessionId()); if (a != null) a.setEnabled(true); }
@@ -58,6 +95,8 @@ final class Ears {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO);
         int failures = 0;
         while (on) {
+            again = false;
+            headset();
             AudioRecord r = open();
             if (r != null) {
                 long start = SystemClock.elapsedRealtime();
@@ -65,8 +104,9 @@ final class Ears {
                 finally { try { r.stop(); } catch (IllegalStateException ignored) {} r.release(); }
                 if (SystemClock.elapsedRealtime() - start > 10000) failures = 0;
             }
-            if (!on) return;
-            if (++failures > 4) { out.broken(); return; }       // another app may hold it: try a few times
+            if (!on) { release(); return; }
+            if (again) { failures = 0; continue; }
+            if (++failures > 4) { release(); out.broken(); return; }       // another app may hold it: try a few times
             SystemClock.sleep(700);
         }
     }
@@ -77,7 +117,7 @@ final class Ears {
         byte[] silence = new byte[FRAME * 2];
         int count = 0;
         boolean silenced = false;
-        while (on) {
+        while (on && !again) {
             int n = r.read(f, 0, FRAME);
             if (n < 0) return;
             if (n < FRAME) continue;
@@ -101,11 +141,13 @@ final class Ears {
                 continue;
             }
             double own = mouth.loudness();
-            boolean other = own < 60 && am.isMusicActive(), before = gate.isOpen();
-            gate.push(b, rms, own, other, ease, out::sound);
+            if (SystemClock.elapsedRealtime() - askedAt > 250) { others = Mouth.others(am, mouth); askedAt = SystemClock.elapsedRealtime(); }
+            boolean other = own < 60 && others, before = gate.isOpen();
+            boolean speech = own >= 60 || other ? before : rms > Math.max(140, gate.noise() * 2.6);
+            gate.push(b, rms, own, other, ease, x -> { boost.apply(x, rms, speech); out.sound(x); });
             if (gate.isOpen() != before) { Log.i("Ishara", (before ? "voice ends" : "voice over sound")); mouth.soft(gate.isOpen()); }
-            boolean voice = own >= 60 || other ? gate.isOpen() : rms > 500;
-            if (count % 3 == 0) out.level((float) Math.min(1, rms / 5000), voice);
+            boolean voice = own >= 60 || other ? gate.isOpen() : speech;
+            if (count % 3 == 0) out.level((float) Math.min(1, rms * boost.gain() / 5000), voice);
         }
     }
 }

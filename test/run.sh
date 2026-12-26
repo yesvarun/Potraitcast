@@ -78,14 +78,24 @@ ok "works after that" 'task next'
 adb shell am start -W -n $P/.MainActivity --ez ask_more true >/dev/null; ok "optional: ask before sending" 'task asksend'; adb shell am start -W -n $P/.MainActivity --ez ask_more false >/dev/null
 adb shell input keyevent HOME; sleep 2
 
-ok "new instruction holds back old steps" 'task steer && [ "$(log | grep -c "^held back")" -ge 2 ]'
+ok "voice comes out" 'saw "^voice on phone speaker" 0'
+task longtalk; sleep 1; adb shell am start -W -n $P/.MainActivity --ez break_voice true >/dev/null; ok "voice comes back when the output disappears" 'saw "^voice restarted" 0'; sleep 1
+ok "own voice is not taken for a video" '! log | grep -q "^voice over sound"'
+ok "reads the newspaper" 'task news'
+ok "remembers, forgets, keeps no secrets" 'task remember'
+task newsagain; ok "new instruction holds back old steps" 'task steer && [ "$(log | grep -c "^held back")" -ge 2 ]'
 adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 2; shot 09-running; adb shell input keyevent HOME; sleep 1
 c=$(at CAPTION); echo "caption at $c of $(adb shell wm size | tail -1)"
 ok "words are on the bottom edge" '[ "$(echo $c | cut -d" " -f2)" -gt 2310 ]'
 ok "never above one frame a second" '! grep -E "^FRAME .* gap=0\.[0-5]" results.txt'
 adb shell input tap $(at BUBBLE); ok "blue button stops it" 'saw "talk over" 0'; sleep 1; a=$(cat audio.txt); f=$(grep -c "^FRAME" results.txt); sleep 3; shot 06-stopped
 ok "nothing is sent after that" '[ "$a" = "$(cat audio.txt)" ] && [ "$f" = "$(grep -c "^FRAME" results.txt)" ]'
-n=$(log | grep -c "^ready ms="); adb shell input tap $(at BUBBLE); ok "starts again" 'saw "^ready ms=" $n'; sleep 2; ok "a free key is never asked for search" '! grep "^SETUP" results.txt | grep -q "search=True"'
+n=$(log | grep -c "^ready ms="); adb shell input tap $(at BUBBLE); ok "starts again" 'saw "^ready ms=" $n'; sleep 2; ok "knows the owner next time" 'grep -q "Favourite singer is Satinder Sartaaj" system.txt && grep -q "Often asks for news from The Tribune, punjab section" system.txt && ! grep -q 4821 system.txt'
+ok "fetches the usual newspaper early" 'saw "^news ready tribune" 0'
+adb shell am start -W -n $P/.MainActivity --ei lang 2 >/dev/null; sleep 1; shot 13-main; adb shell input swipe 540 1900 540 500 400; sleep 1; shot 14-main2; adb shell input swipe 540 1900 540 500 400; sleep 1; shot 15-main3; adb shell input keyevent HOME; sleep 1
+adb shell input tap $(at BUBBLE); sleep 1; n=$(log | grep -c "^ready ms="); adb shell input tap $(at BUBBLE); saw "^ready ms=" $n; sleep 1; ok "answers in the chosen language" 'grep -q "ANSWER ONLY IN HINDI" system.txt'
+ok "language can be changed by voice" 'task english'
+ok "a free key is never asked for search" '! grep "^SETUP" results.txt | grep -q "search=True"'
 adb shell input tap $(at BUBBLE); sleep 1
 
 # Google's refusals
