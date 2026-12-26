@@ -1,75 +1,86 @@
 #!/bin/bash
-# Drives the test build on an emulator against the mock server.
+# Drives the test build on an emulator against the stand-in for Gemini Live.
 P=com.yesvarun.ishara
 fail=0
+touch results.txt audio.txt
 ok() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; fail=1; fi; }
 shot() { adb exec-out screencap -p > "$1.png"; }
 log() { adb logcat -d -v raw -s Ishara:V IsharaTest:V AndroidRuntime:E 2>/dev/null; }
-# where a button is: last logged position
 at() { adb logcat -d -v raw -s IsharaAt:I | grep "^$1 " | tail -1 | cut -d' ' -f2-; }
-task() { adb shell am start -W -n $P/.MainActivity --es cmd "'$1'" $2 >/dev/null 2>&1; }
-result() { for i in $(seq 1 ${2:-30}); do [ "$(log | grep -c '^result')" -gt "$1" ] && break; sleep 1; done; log | grep '^result' | tail -1; }
-count() { log | grep -c '^result'; }
+has() { for i in $(seq 1 ${3:-20}); do [ "$(grep -c "$1" results.txt)" -gt "$2" ] && return 0; sleep 0.5; done; return 1; }
+saw() { for i in $(seq 1 ${3:-20}); do [ "$(log | grep -c "$1")" -gt "$2" ] && return 0; sleep 0.5; done; return 1; }
+# type a task to Ishara and check what the script on the other side concluded
+task() { local n=$(grep -c "^RESULT $1 " results.txt); adb shell am start -W -n $P/.MainActivity --es cmd "'$1${3:+ $3}'" $2 >/dev/null 2>&1; has "^RESULT $1 " $n 50; [ "$(grep "^RESULT $1 " results.txt | tail -1)" = "RESULT $1 True" ]; }
 
+pip install -q websockets pillow 2>&1 | tail -1
 python3 test/mock.py > mock.txt 2>&1 &
 adb reverse tcp:8080 tcp:8080
-adb shell settings put global window_animation_scale 0
 adb shell settings put system screen_off_timeout 1800000
-adb logcat -G 8M; adb logcat -c
-adb install debug.apk
-adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 3; shot 01-setup
-adb shell pm grant $P android.permission.RECORD_AUDIO
+adb logcat -G 16M; adb logcat -c
+adb install -g debug.apk
 adb shell settings put secure enabled_accessibility_services $P/$P.IsharaService
 adb shell settings put secure accessibility_enabled 1
 sleep 4
-ok "service starts" '[ "$(log | grep -c "service on")" -ge 1 ]'
-adb shell am start -W -n $P/.MainActivity --es url http://127.0.0.1:8080 --es key test --ez speak false >/dev/null; sleep 3
-shot 02-ready
-adb shell cmd uimode night yes; sleep 2; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 2; shot 03-dark; adb shell cmd uimode night no; sleep 2
+ok "service starts" 'log | grep -q "service on"'
+adb shell am start -W -n $P/.MainActivity --es url http://127.0.0.1:8080 --es key test >/dev/null; sleep 3; shot 01-ready
+adb shell input keyevent HOME; sleep 3; shot 02-resting
 
-n=$(count); task next; r=$(result $n); echo "$r"; ok "tap without asking" '[[ "$r" == *second=True* ]]'
+adb shell input tap $(at BUBBLE); sleep 1
+ok "blue button starts it" 'saw "^ready ms=" 0'
+ok "falls back when extras are refused" 'grep -q "SETUP 2 key=test search=False" results.txt'
+ok "microphone is open" 'saw "listening silenced=false" 0'
+has "^FRAME" 0; sleep 2; shot 03-live; a=$(cat audio.txt); sleep 3; b=$(cat audio.txt); echo "audio pieces in 3 s: $((b-a))"
+ok "voice streams all the time" '[ $((b-a)) -gt 60 ]'
+ok "screen video arrives" 'grep -q "^FRAME" results.txt'
 
-n=$(count); task "send yes"; sleep 1
-for i in $(seq 1 25); do [ -n "$(at YES)" ] && break; sleep 1; done; sleep 1; shot 04-confirm
-ok "nothing sent before Yes" '! log | grep -q "^SENT"'
-adb shell input tap $(at YES); r=$(result $n); echo "$r"; shot 05-result
-ok "sent after Yes" 'log | grep -q "^SENT ਮੈਂ ਲੇਟ ਹਾਂ"'
+ok "opens an app and taps by name" 'task next'
+ok "part of a name is enough" 'task fuzzy'
+ok "sends without asking" 'task send && log | grep -q "^SENT ਮੈਂ ਲੇਟ ਹਾਂ"'
+ok "payment is held" 'task pay'; sleep 1.5; shot 04-pay
+ok "nothing paid yet" '! log | grep -q "^PAID"'
+adb shell input tap $(at NO); ok "No is reported" 'has "TEXT .Phone. The owner tapped No" 0'; sleep 1
+ok "still not paid" '! log | grep -q "^PAID"'
+task pay; sleep 1.5; adb shell input tap $(at YES); ok "paid after Yes" 'saw "^PAID" 0'; ok "Yes is reported" 'has "TEXT .Phone. The owner tapped Yes. Tapped" 0'
+ok "PIN is never read or typed" 'task pin && ! grep -q 4821 screens.txt'; cp frame.jpg frame-pin.jpg
+X=$(log | grep NEXTXY | tail -1 | cut -d' ' -f2-); ok "taps a place on the video" 'task xy "" "$X"'
+ok "misspelt app and scrolling" 'task scroll'
+ok "alarm" 'task alarm'
+ok "choices" 'task options "--ez stay true"'; sleep 1.5; shot 05-options; adb shell input tap $(at OPTION2); ok "tapped choice is reported" 'has "TEXT .Phone. The owner tapped the choice: ਸਾਈਂ" 0'
+ok "own settings are off limits" 'task own'
 
-n=$(count); before=$(log | grep -c '^SENT'); y=$(adb logcat -d -v raw -s IsharaAt:I | grep -c '^NO '); task "send no"
-for i in $(seq 1 25); do [ "$(adb logcat -d -v raw -s IsharaAt:I | grep -c '^NO ')" -gt "$y" ] && break; sleep 1; done; sleep 1
-adb shell input tap $(at NO); r=$(result $n); echo "$r"
-ok "not sent after No" '[ "$(log | grep -c "^SENT")" = "$before" ]'
-ok "No ends the risky steps" '[ "$(grep -c "last=The owner said no" requests.txt)" -ge 2 ]'
-
-n=$(count); task pin; r=$(result $n); echo "$r"; ok "private field refused" '[[ "$r" == *"private field"* ]]'
-ok "PIN never sent to the AI" '! grep -q 4821 requests.txt'
-
-n=$(count); log | grep NEXTXY | tail -1 | cut -d' ' -f2- > nextxy.txt; cat nextxy.txt
-task look; r=$(result $n); echo "$r"; ok "screenshot and point tap" '[[ "$r" == *second=True* ]]'
-ok "screenshot was attached" 'grep -Eq "look step 2 .*shot=[1-9][0-9]{3,}" requests.txt'
-
-n=$(count); task scroll; r=$(result $n); echo "$r"; ok "misspelt app name and scroll" '[[ "$r" == *scrolled=True* ]]'
-n=$(count); task alarm "--ez stay true"; r=$(result $n); echo "$r"; ok "alarm" 'grep -q "asked to set an alarm for 05:30" requests.txt'; sleep 2; shot 06-alarm
-ok "only the newest screen is sent" '! grep -E "^--- .* screens=([3-9]|[1-9][0-9])" requests.txt'
+# a tap by Ishara on its own blue button must not stop the conversation
+set -- $(at BUBBLE); S=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); task blind "" "$(($1*1000/${S%x*})) $(($2*1000/${S#*x}))"; sleep 1
+ok "cannot press its own button" '! log | grep -q "talk over"'
 
 clock=$(adb shell pm list packages | grep -oE 'com\.(google\.)?android\.deskclock' | head -1)
 adb shell am start -W -n $P/.MainActivity --es private $clock >/dev/null; sleep 1
-n=$(count); task private; r=$(result $n); echo "$r"; ok "private app refused" '[[ "$r" == *"private app"* ]]'
+ok "private app is not opened" 'task openprivate'
+adb shell am start -W -a android.intent.action.SHOW_ALARMS >/dev/null; sleep 3; f=$(grep -c "^FRAME" results.txt)
+ok "private app shows as black" 'grep "^FRAME" results.txt | tail -1 | grep -qE "light=[0-9]$"'; sleep 3
+ok "and only once" '[ "$(grep -c "^FRAME" results.txt)" = "$f" ]'
+n=$(grep -c "^RESULT private " results.txt); adb shell am start -W -n $P/.MainActivity --es cmd private >/dev/null; sleep 0.2; adb shell am start -W -a android.intent.action.SHOW_ALARMS >/dev/null; has "^RESULT private " $n 40
+ok "private app cannot be read or touched" 'grep "^RESULT private" results.txt | tail -1 | grep -q True'
+adb shell input keyevent HOME; sleep 1
 
-n=$(count); task own "--ez stay true"; r=$(result $n); echo "$r"; ok "cannot open its own settings" '[[ "$r" == *"Not allowed"* ]]'
-n=$(count); task hidden "--ez stay true"; r=$(result $n); echo "$r"; ok "own settings are never read" '[[ "$r" == *hidden=True* ]] && ! grep -q "Private apps" requests.txt'
+ok "owner can cut in" 'task barge'
+n=$(log | grep -c "again=true"); task goaway; ok "moves to a new line in time" 'saw "again=true" $n 30 && grep "^SETUP" results.txt | tail -1 | grep -q "handle=h"'
+n=$(log | grep -c "again=true"); task drop; ok "recovers from a lost line" 'saw "again=true" $n 30'
+ok "works after that" 'task next'
+adb shell am start -W -n $P/.MainActivity --ez ask_more true >/dev/null; ok "optional: ask before sending" 'task asksend'; adb shell am start -W -n $P/.MainActivity --ez ask_more false >/dev/null
+adb shell input keyevent HOME; sleep 2
 
-n=$(count); task slow "--ez stay true"; sleep 4; shot 07-working; adb shell input tap $(at STOP); r=$(result $n 5); echo "$r"; ok "Stop works at once" '[[ "$r" == *Stopped* ]]'
-
-adb shell input keyevent HOME; sleep 7; shot 08-bubble
-n=$(count); adb shell input tap $(at BUBBLE); sleep 2; shot 09-listening; r=$(result $n 25); echo "$r"; log | grep recorded
-ok "microphone opens from the floating button" 'log | grep "^recorded" | grep -q "silenced=false"'
+ok "never above one frame a second" '! grep -E "^FRAME .* gap=0\.[0-8]" results.txt'
+adb shell input tap $(at BUBBLE); ok "blue button stops it" 'saw "talk over" 0'; sleep 1; a=$(cat audio.txt); f=$(grep -c "^FRAME" results.txt); sleep 3; shot 06-stopped
+ok "nothing is sent after that" '[ "$a" = "$(cat audio.txt)" ] && [ "$f" = "$(grep -c "^FRAME" results.txt)" ]'
+n=$(log | grep -c "^ready ms="); adb shell input tap $(at BUBBLE); ok "starts again" 'saw "^ready ms=" $n'; sleep 2; ok "with every feature" 'grep "^SETUP" results.txt | tail -1 | grep -q "search=True handle=None"'
+adb shell input tap $(at BUBBLE); sleep 1
 ok "no crash" '! log | grep -q "FATAL EXCEPTION"'
+log | grep -E "^(ready|did|result)" | cut -c1-150
 
-adb shell pm clear $P >/dev/null; adb install -r release.apk; adb logcat -c
-adb shell am start -W -n $P/.MainActivity --es url http://127.0.0.1:8080 >/dev/null
-adb shell settings put secure enabled_accessibility_services $P/$P.IsharaService; adb shell settings put secure accessibility_enabled 1; sleep 5
+adb shell pm clear $P >/dev/null; adb install -r -g release.apk; adb logcat -c
+adb shell settings put secure enabled_accessibility_services $P/$P.IsharaService; adb shell settings put secure accessibility_enabled 1
+adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 5; shot 07-release
 ok "release build starts" 'log | grep -q "service on" && ! log | grep -q "FATAL EXCEPTION"'
-ok "test page is not in the release" 'unzip -p debug.apk AndroidManifest.xml | tr -d "\\0" | grep -q TestActivity && ! unzip -p release.apk AndroidManifest.xml | tr -d "\\0" | grep -q TestActivity'
+ok "test page is not in the release" 'unzip -p debug.apk AndroidManifest.xml | tr -d "\0" | grep -q TestActivity && ! unzip -p release.apk AndroidManifest.xml | tr -d "\0" | grep -q TestActivity'
 adb logcat -d > log.txt
 echo "FAILURES=$fail"; exit $fail

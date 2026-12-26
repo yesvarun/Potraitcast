@@ -11,7 +11,8 @@ public final class TalkTile extends TileService {
     @Override public void onStartListening() {
         Tile t = getQsTile();
         if (t == null) return;
-        t.setState(IsharaService.live != null ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
+        IsharaService s = IsharaService.live;
+        t.setState(s != null && s.isTalking() ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
         t.updateTile();
     }
 
@@ -19,7 +20,7 @@ public final class TalkTile extends TileService {
         IsharaService s = IsharaService.live;
         if (s != null) {
             if (Build.VERSION.SDK_INT >= 31) s.performGlobalAction(IsharaService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE);
-            s.talk();
+            s.toggle();
             return;
         }
         Intent i = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

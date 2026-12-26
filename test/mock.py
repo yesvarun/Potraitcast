@@ -1,85 +1,100 @@
-"""A stand-in for Gemini. Each test task has a fixed script of actions."""
-import json, re, sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
-state = {}
+"""A stand-in for Gemini Live. It speaks the same protocol over a WebSocket; each typed task has a fixed script."""
+import asyncio, base64, io, json, math, re, struct, time
+import websockets
+from PIL import Image, ImageStat
+
 MSG = "ਮੈਂ ਲੇਟ ਹਾਂ"
+S = {'conn': 0, 'frames': [], 'audio': 0, 'handle': None}
+def log(s): open('results.txt', 'a').write(s + '\n')
+def tone(sec): return b''.join(struct.pack('<h', int(6000 * math.sin(i * 0.12))) for i in range(int(24000 * sec)))
 
-def item(screen, pat):
-    m = re.search(r'\[(\d+)\] [^\n]*' + pat, screen)
-    return int(m.group(1)) if m else -1
+class Talk:
+    def __init__(self, ws): self.ws, self.wait, self.n = ws, {}, 0
+    async def send(self, o): await self.ws.send(json.dumps(o).encode())          # Google sends binary frames
+    async def call(self, name, **args):
+        self.n += 1; i = 'c%d-%d' % (S['conn'], self.n)
+        f = asyncio.get_event_loop().create_future(); self.wait[i] = f
+        t = time.time(); await self.send({'toolCall': {'functionCalls': [{'id': i, 'name': name, 'args': args}]}})
+        r = await asyncio.wait_for(f, 20)
+        log('CALL %s %s -> %d ms: %s' % (name, json.dumps(args, ensure_ascii=False), (time.time() - t) * 1000, r['result'].replace('\n', ' ')))
+        open('screens.txt', 'a').write('--- %s\n%s\n' % (name, r.get('screen', '')))
+        return r['result'], r.get('screen', '')
+    async def say(self, text, sec=0.3):
+        await self.send({'serverContent': {'outputTranscription': {'text': text}}})
+        await self.send({'serverContent': {'modelTurn': {'parts': [{'inlineData': {'mimeType': 'audio/pcm;rate=24000', 'data': base64.b64encode(tone(sec)).decode()}}]}}})
+        await self.send({'serverContent': {'turnComplete': True}})
 
-def xy():
-    try: return [int(v) for v in open('nextxy.txt').read().split()]
-    except Exception: return [500, 500]
+    async def task(self, t):
+        page = lambda: self.call('open_app', name='Ishara Test Page')
+        if t == 'next':
+            await page(); r, s = await self.call('tap', target='Next page', x=500, y=400); return 'Second page' in s
+        if t == 'fuzzy':
+            await page(); r, s = await self.call('tap', target='next', x=510, y=420); return 'Second page' in s
+        if t == 'send':
+            await page(); await self.call('type_text', target='Message', text=MSG); r, s = await self.call('tap', target='Send'); return r.startswith('Tapped')
+        if t == 'pay':
+            await page(); r, s = await self.call('tap', target='Pay'); await self.say('₹500 ਦੇਣੇ ਨੇ, ਹਾਂ ਕਰਾਂ?'); return 'Nothing was tapped yet' in r
+        if t == 'asksend':
+            await page(); r, s = await self.call('tap', target='Send'); return 'Nothing was tapped yet' in r
+        if t == 'pin':
+            await page(); r, s = await self.call('type_text', target='UPI PIN', text='9999'); await asyncio.sleep(2.5); return 'private' in r and '4821' not in s
+        if t.startswith('xy'):
+            _, x, y = t.split(); await page(); r, s = await self.call('tap', x=int(x), y=int(y)); return 'Second page' in s
+        if t.startswith('blind'):
+            _, x, y = t.split(); r, s = await self.call('tap', target='', x=int(x), y=int(y)); return True
+        if t == 'scroll':
+            r, a = await self.call('open_app', name='setings'); r, s = await self.call('scroll', direction='down', times=2); return a != s and len(s) > 200
+        if t == 'alarm': r, s = await self.call('set_alarm', hour=5, minute=30); return '05:30' in r
+        if t == 'private': r, s = await self.call('read_screen'); r2, s2 = await self.call('tap', target='Alarm'); return 'Hidden' in s and r2.startswith('Not allowed')
+        if t == 'openprivate': r, s = await self.call('open_app', name='Clock'); return 'private app' in r
+        if t == 'own': r, s = await self.call('open_app', name='Ishara'); return r.startswith('Not allowed')
+        if t == 'options':
+            await self.call('show_options', question='ਕਿਹੜਾ ਗਾਣਾ ਲਾਵਾਂ?', options=['ਉਡਾਰੀਆਂ', 'ਸਾਈਂ', 'ਮਾਸੂਮੀਅਤ']); await self.say('ਉਡਾਰੀਆਂ, ਸਾਈਂ ਜਾਂ ਮਾਸੂਮੀਅਤ?'); return True
+        if t == 'barge':
+            await self.say('A very long answer that the owner cuts short.', 8); await asyncio.sleep(1.5)
+            await self.send({'serverContent': {'interrupted': True}}); return True
+        if t == 'goaway': await self.send({'goAway': {'timeLeft': '10s'}}); return True
+        if t == 'drop': asyncio.get_event_loop().call_later(0.5, self.ws.transport.abort); return True
+        return False
 
-def script(task, n, scr, last):
-    F = lambda m, ok=True: ('finish', {'message': m, 'success': ok})
-    page = ('open_app', {'name': 'Ishara Test Page', 'note': 'ਐਪ ਖੋਲ੍ਹ ਰਿਹਾ ਹਾਂ'})
-    if task in ('send yes', 'send no'):
-        return [page,
-                ('type_text', {'id': item(scr, 'Message'), 'text': MSG, 'note': 'ਸੁਨੇਹਾ ਲਿਖ ਰਿਹਾ ਹਾਂ'}),
-                ('tap', {'id': item(scr, '"Send"'), 'note': 'ਗੁਰਪ੍ਰੀਤ ਨੂੰ ਸੁਨੇਹਾ ਭੇਜੋ'}),
-                ('tap', {'id': item(scr, '"Send"'), 'note': 'again'}) if task == 'send no' else F('ਸੁਨੇਹਾ ਭੇਜ ਦਿੱਤਾ।'),
-                F('ਠੀਕ ਹੈ, ਨਹੀਂ ਭੇਜਿਆ।')][n]
-    if task == 'next':
-        return [page, ('tap', {'id': item(scr, 'Next page'), 'note': 'Next'}), F('saw second=' + str('Second page' in scr))][n]
-    if task == 'pin':
-        return [page, ('type_text', {'id': item(scr, 'UPI PIN'), 'text': '9999', 'note': 'pin'}), F('pin: ' + last)][n]
-    if task == 'private':
-        return [('open_app', {'name': 'Clock', 'note': 'Clock'}), F('private: ' + last)][n]
-    if task == 'own':
-        return [('open_app', {'name': 'Ishara', 'note': 'x'}), F('own: ' + last)][n]
-    if task == 'hidden':
-        return F('hidden=' + str('(Hidden' in scr))
-    if task == 'look':
-        x, y = xy()
-        return [page, ('look', {'note': 'Looking'}), ('tap_xy', {'x': x, 'y': y, 'note': 'Next page button'}),
-                F('look second=' + str('Second page' in scr))][n]
-    if task == 'scroll':
-        state.setdefault('s0', '')
-        if n == 1: state['s0'] = scr
-        return [('open_app', {'name': 'setings', 'note': 'Settings'}), ('scroll', {'direction': 'down', 'note': 'Scrolling'}),
-                F('scrolled=' + str(scr != state['s0'] and len(scr) > 200))][n]
-    if task == 'alarm':
-        return [('set_alarm', {'hour': 5, 'minute': 30, 'note': 'अलार्म'}), F('अलार्म लग गया।')][n]
-    if task == 'slow':
-        import time; time.sleep(8); return F('too late')
-    return F('unknown task ' + task)
+    async def run(self, t):
+        try: ok = await self.task(t)
+        except Exception as e: ok = 'error ' + repr(e)
+        log('RESULT %s %s' % (t.split()[0], ok))
+        if t in ('next', 'send', 'alarm'): await self.say('ਹੋ ਗਿਆ ਜੀ।')
 
-class H(BaseHTTPRequestHandler):
-    def log_message(self, *a): pass
-    def do_GET(self): self.out(200, {'name': 'model'})
-    def out(self, code, o):
-        b = json.dumps(o).encode()
-        self.send_response(code); self.send_header('Content-Type', 'application/json')
-        self.send_header('Content-Length', str(len(b))); self.end_headers()
-        try: self.wfile.write(b)
-        except Exception: pass
-    def do_POST(self):
-        raw = self.rfile.read(int(self.headers['Content-Length'])).decode()
-        q = json.loads(raw)
-        log = open('requests.txt', 'a')
-        first = q['contents'][0]['parts'][0]
-        if 'inlineData' in first:
-            log.write('AUDIO %s %d\n' % (first['inlineData']['mimeType'], len(first['inlineData']['data']))); log.close()
-            return self.out(200, {'candidates': [{'content': {'role': 'model', 'parts': [{'text': 'next'}]}}]})
-        text = first['text']
-        task = re.search(r"Owner's request: (.*)", text).group(1).strip()
-        n = sum(1 for c in q['contents'] if c['role'] == 'model')
-        scr, last, shot = text, '', 0
-        if n:
-            f = q['contents'][-1]['parts'][0]['functionResponse']
-            scr, last = f['response'].get('screen', ''), f['response']['result']
-            shot = len(f.get('parts', [{}])[0].get('inlineData', {}).get('data', ''))
-            if shot and not state.get('refused'):      # refuse a picture inside the result once
-                state['refused'] = 1
-                return self.out(400, {'error': {'message': 'function response parts not supported'}})
-            shot = shot or sum(len(p['inlineData']['data']) for p in q['contents'][-1]['parts'] if 'inlineData' in p)
-            assert f['id'] == 'c%d' % (n - 1) and q['contents'][-2]['parts'][0]['thoughtSignature'] == 'sig'
-        old = raw.count('App: ')
-        log.write('--- %s step %d bytes=%d screens=%d shot=%d last=%s\n%s\n' % (task, n, len(raw), old, shot, last, scr)); log.close()
-        name, args = script(task, n, scr, last)
-        self.out(200, {'candidates': [{'content': {'role': 'model', 'parts': [
-            {'functionCall': {'name': name, 'args': args, 'id': 'c%d' % n}, 'thoughtSignature': 'sig'}]}}],
-            'usageMetadata': {'promptTokenCount': len(raw) // 4, 'candidatesTokenCount': 20}})
-HTTPServer(('127.0.0.1', 8080), H).serve_forever()
+async def serve(ws, *a):
+    S['conn'] += 1; me = S['conn']
+    headers = ws.request.headers if hasattr(ws, 'request') else ws.request_headers
+    setup = json.loads(await ws.recv())['setup']
+    log('SETUP %d key=%s search=%s handle=%s model=%s tools=%d behavior=%s system=%d' % (me, headers.get('x-goog-api-key'),
+        any('googleSearch' in t for t in setup['tools']), setup['sessionResumption'].get('handle'), setup['model'],
+        len(setup['tools'][0]['functionDeclarations']), setup['tools'][0]['functionDeclarations'][0]['behavior'], len(setup['systemInstruction']['parts'][0]['text'])))
+    if me == 1: await ws.close(1007, 'Invalid JSON payload received. Unknown name'); return      # an account without the extras
+    k = Talk(ws)
+    await k.send({'setupComplete': {}})
+    await k.send({'sessionResumptionUpdate': {'newHandle': 'h%d' % me, 'resumable': True}})
+    try:
+        async for m in ws:
+            o = json.loads(m)
+            if 'toolResponse' in o:
+                for r in o['toolResponse']['functionResponses']:
+                    f = k.wait.pop(r['id'], None)
+                    if f and not f.done(): f.set_result(r['response'])
+                continue
+            r = o['realtimeInput']
+            if 'audio' in r: S['audio'] += 1; open('audio.txt', 'w').write(str(S['audio']))
+            elif 'video' in r:
+                b = base64.b64decode(r['video']['data']); im = Image.open(io.BytesIO(b)); now = time.time()
+                gap = now - S['frames'][-1] if S['frames'] else 9; S['frames'].append(now)
+                log('FRAME %dx%d %d bytes gap=%.2f light=%d' % (im.width, im.height, len(b), gap, ImageStat.Stat(im.convert('L')).mean[0]))
+                open('frame.jpg', 'wb').write(b)
+            elif 'text' in r:
+                t = r['text']; log('TEXT ' + t.split('\n')[0])
+                if not t.startswith('[Phone]'): asyncio.ensure_future(k.run(t))
+    except websockets.ConnectionClosed: pass
+    log('CLOSED %d' % me)
+
+async def main():
+    async with websockets.serve(serve, '127.0.0.1', 8080, max_size=None): await asyncio.Future()
+asyncio.run(main())

@@ -21,7 +21,7 @@ import javax.crypto.spec.GCMParameterSpec;
 
 /** Settings, the encrypted API key, the private-apps list and today's usage. */
 final class Store {
-    static final String LITE = "gemini-3.5-flash-lite", SMART = "gemini-3.8-flash";
+    static final String FREE = "gemini-4-live", BEST = "gemini-live-1";
     private static final String ALIAS = "ishara_key";
     private final SharedPreferences p;
 
@@ -69,14 +69,22 @@ final class Store {
         return g.generateKey();
     }
 
-    String model() { return p.getString("model", LITE); }
-    void model(String m) { p.edit().putString("model", m).apply(); }
+    String model() { return p.getString("live_model", FREE); }
+    void model(String m) { p.edit().putString("live_model", m).apply(); }
 
-    boolean speak() { return p.getBoolean("speak", true); }
-    void speak(boolean b) { p.edit().putBoolean("speak", b).apply(); }
+    /** Lets the model reason in the background. Better at long jobs, a little slower. */
+    boolean deep() { return p.getBoolean("deep", false); }
+    void deep(boolean b) { p.edit().putBoolean("deep", b).apply(); }
 
-    boolean screenshots() { return p.getBoolean("shots", true); }
-    void screenshots(boolean b) { p.edit().putBoolean("shots", b).apply(); }
+    /** Money is always asked about. This adds sending, posting, calling and deleting. */
+    boolean askMore() { return p.getBoolean("ask_more", false); }
+    void askMore(boolean b) { p.edit().putBoolean("ask_more", b).apply(); }
+
+    boolean video() { return p.getBoolean("video", true); }
+    void video(boolean b) { p.edit().putBoolean("video", b).apply(); }
+
+    boolean captions() { return p.getBoolean("captions", true); }
+    void captions(boolean b) { p.edit().putBoolean("captions", b).apply(); }
 
     boolean bubble() { return p.getBoolean("bubble", true); }
     void bubble(boolean b) { p.edit().putBoolean("bubble", b).apply(); }
@@ -103,15 +111,20 @@ final class Store {
     synchronized void addUsage(int in, int out) {
         boolean same = today().equals(p.getString("day", ""));
         p.edit().putString("day", today())
-                .putInt("req", (same ? p.getInt("req", 0) : 0) + 1)
+                .putInt("sec", same ? p.getInt("sec", 0) : 0)
                 .putInt("in", (same ? p.getInt("in", 0) : 0) + in)
                 .putInt("out", (same ? p.getInt("out", 0) : 0) + out).apply();
     }
 
-    /** {requests, tokens in, tokens out} for today. */
+    synchronized void addTime(int seconds) {
+        addUsage(0, 0);
+        p.edit().putInt("sec", p.getInt("sec", 0) + seconds).apply();
+    }
+
+    /** {seconds live, tokens in, tokens out} for today. */
     int[] usage() {
         if (!today().equals(p.getString("day", ""))) return new int[3];
-        return new int[]{p.getInt("req", 0), p.getInt("in", 0), p.getInt("out", 0)};
+        return new int[]{p.getInt("sec", 0), p.getInt("in", 0), p.getInt("out", 0)};
     }
 
     /** Test builds can point at a local mock server. The release build always talks to Google. */

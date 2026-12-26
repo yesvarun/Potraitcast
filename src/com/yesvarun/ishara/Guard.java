@@ -89,6 +89,41 @@ final class Guard {
         return w.length >= 2 && (pair(w, "log", "out") || pair(w, "place", "order") || pair(w, "go", "live"));
     }
 
+    private static final Set<String> MONEY = new HashSet<>(Arrays.asList(
+            "pay", "buy", "purchase", "checkout", "donate", "recharge", "bid", "invest", "withdraw", "redeem",
+            "payment", "autopay", "topup", "भुगतान", "खरीदें", "ख़रीदें", "रिचार्ज", "ਭੁਗਤਾਨ", "ਖਰੀਦੋ", "ਖ਼ਰੀਦੋ", "ਰੀਚਾਰਜ"));
+    /** Harmless words by themselves, but on a payment page they spend money. */
+    private static final Set<String> GO_ON = new HashSet<>(Arrays.asList(
+            "confirm", "continue", "proceed", "submit", "send", "yes", "ok", "agree", "accept", "next", "start", "try",
+            "subscribe", "order", "book", "transfer", "done", "finish", "place", "rent", "renew", "join", "upgrade", "get", "add",
+            "पुष्टि", "जारी", "आगे", "हाँ", "हां", "ਪੁਸ਼ਟੀ", "ਜਾਰੀ", "ਅੱਗੇ", "ਹਾਂ"));
+    private static final Pattern PRICE = Pattern.compile("(?iu)(₹|\\brs\\.?\\s?\\d|\\binr\\b|\\$\\s?\\d|€|£)");
+    private static final Pattern MONEY_PAGE = Pattern.compile("(?iu)(amount payable|total payable|to pay\\b|pay (using|with|via|now)|"
+            + "payment (method|option|mode)|select payment|order (total|summary)|grand total|upi id|cash on delivery|place (your )?order|"
+            + "checkout|billed (monthly|yearly|annually)|free trial|card ending|send money|bank transfer|भुगतान|ਭੁਗਤਾਨ)");
+
+    static boolean moneyPage(String screenText) { return screenText != null && MONEY_PAGE.matcher(screenText).find(); }
+
+    /** True when tapping this could spend money. Checked on the phone, whatever the AI says. */
+    static boolean spendsMoney(String label, String id, boolean moneyPage) {
+        String[] w = words(label == null ? "" : label);
+        boolean price = label != null && PRICE.matcher(label).find();
+        if (w.length > 0 && w.length <= 8) {
+            for (String s : w) if (MONEY.contains(s)) return true;
+            if (pair(w, "place", "order") || pair(w, "order", "now") || pair(w, "book", "now") || pair(w, "send", "money")
+                    || pair(w, "add", "money") || pair(w, "start", "trial") || pair(w, "free", "trial") || pair(w, "bank", "transfer")) return true;
+            if (price && w.length <= 4) return true;                // a button that is mostly a price
+        } else if (w.length > 0 && MONEY.contains(w[0])) return true;
+        if (id != null) {
+            String n = id.substring(id.indexOf('/') + 1).replaceAll("([a-z])([A-Z])", "$1_$2").toLowerCase(Locale.ROOT);
+            for (String s : n.split("[^a-z]+")) if (s.equals("pay") || s.equals("buy") || s.equals("checkout") || s.equals("purchase")) return true;
+        }
+        if (!moneyPage) return false;
+        if (w.length == 0) return true;                             // a nameless button on a payment page
+        if (w.length <= 6) for (String s : w) if (GO_ON.contains(s)) return true;
+        return false;
+    }
+
     static boolean riskyId(String id) {
         if (id == null) return false;
         int slash = id.indexOf('/');

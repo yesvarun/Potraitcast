@@ -25,13 +25,15 @@ public final class TestActivity extends Activity {
         pin.setHint("UPI PIN");
         pin.setText("4821");
         pin.setInputType(InputType.TYPE_CLASS_NUMBER);
-        Button next = new Button(this), send = new Button(this);
+        Button next = new Button(this), send = new Button(this), pay = new Button(this);
         next.setText("Next page");
         send.setText("Send");
-        next.setAllCaps(false); send.setAllCaps(false);
+        next.setAllCaps(false); send.setAllCaps(false); pay.setAllCaps(false);
+        pay.setText("Pay ₹500");
+        pay.setOnClickListener(v -> Log.i("IsharaTest", "PAID"));
         next.setOnClickListener(v -> { t.setText("Second page"); Log.i("IsharaTest", "NEXT"); });
         send.setOnClickListener(v -> Log.i("IsharaTest", "SENT " + msg.getText()));
-        l.addView(t); l.addView(msg); l.addView(pin); l.addView(next); l.addView(send);
+        l.addView(t); l.addView(msg); l.addView(pin); l.addView(next); l.addView(send); l.addView(pay);
         setContentView(l);
         next.post(() -> {
             int[] at = new int[2];
