@@ -67,7 +67,7 @@ final class LiveSession {
     private boolean ready, everReady, closed, moving;
     private int tries, plain, full;         // full: how often Google said the limit is reached
     private String handle, model;
-    private boolean search, answered;
+    private boolean search, answered, trouble;
     private final ArrayDeque<long[]> spent = new ArrayDeque<>();       // {time, tokens} of the last minute
 
     LiveSession(Store s, String systemText, Listener l) {
@@ -135,7 +135,7 @@ final class LiveSession {
             if (u != null) spend(u.optInt("promptTokenCount") + u.optInt("toolUsePromptTokenCount"));
             if (u != null) store.addUsage(u.optInt("promptTokenCount"), u.optInt("responseTokenCount") + u.optInt("thoughtsTokenCount"));
             JSONObject c = m.optJSONObject("serverContent");
-            if (c != null) { synchronized (this) { answered = true; full = 0; } content(c); }
+            if (c != null) { synchronized (this) { answered = true; full = 0; if (trouble) { trouble = false; store.clearProblem(); } } content(c); }
             JSONObject t = m.optJSONObject("toolCall");
             JSONArray calls = t == null ? null : t.optJSONArray("functionCalls");
             for (int i = 0; calls != null && i < calls.length(); i++) {
@@ -217,13 +217,14 @@ final class LiveSession {
             boolean unpaid = l.contains("prepay") || l.contains("credits are depleted") || l.contains("denied access");
             boolean quota = code == 429 || l.contains("quota") || l.contains("resource_exhausted") || l.contains("rate limit");
             boolean refused = !was && (code == 1007 || code == 1008 || code == 1003 || code == 400 || code == 404);
-            if (code != 0 && code != 1000 && code != 1001) store.problem(code + " · " + model + (search ? " · with search" : "") + "\n" + Gemini.words(why));
+            if (code != 0 && code != 1000 && code != 1001) trouble = true;
+            if (trouble && !why.isEmpty()) store.problem(code + " · " + model + (search ? " · with search" : "") + "\n" + Gemini.words(why));
             if (key || unpaid) giveUp = true;
             else if (quota && search) { search = false; handle = null; wait = 400; }            // the usual reason on a free key
             else if (quota && !answered && nextModel()) wait = 800;
             else if (quota) {
                 // Really full. Google blocks projects that hammer it, so wait longer each time.
-                model = store.model();
+                if (!answered) model = store.model();
                 pause = Math.min(300, 35 << Math.min(3, full++));
                 wait = pause * 1000L;
             }
