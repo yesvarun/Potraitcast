@@ -172,10 +172,7 @@ final class Player {
         key(play ? KeyEvent.KEYCODE_MEDIA_PLAY : KeyEvent.KEYCODE_MEDIA_PAUSE);
         if (waitPlaying(play, 1300)) return play ? "Playing." : "Paused.";
         if (sc.privateApp != null) return "The player did not react.";
-        Screen now = reveal(sc);
-        Screen.Item it = label(now, play ? PLAY : PAUSE);
-        if (it != null) hands.press(it, false);
-        else if (!play && frame(now) != null) { Rect r = frame(now); hands.taps(r.centerX(), r.centerY(), 1); }
+        if (!control(sc, play ? PLAY : PAUSE) && !play && frame(sc) != null) { Rect r = frame(sc); hands.taps(r.centerX(), r.centerY(), 1); }
         return waitPlaying(play, 1500) ? play ? "Playing." : "Paused." : "The player did not react.";
     }
 
@@ -236,18 +233,26 @@ final class Player {
         Screen.Item in = label(now, INTO_FULL), out = label(now, OUT_OF_FULL);
         if (on && in == null && out != null) return new Hands.Done("It is already full screen.", null);
         if (!on && out == null && in != null) return new Hands.Done("It is not full screen.", null);
-        Screen.Item it = on ? in : out;
-        boolean ok = it != null && hands.press(it, false).startsWith("Tapped");
+        boolean ok = control(now, on ? INTO_FULL : OUT_OF_FULL);
         if (!ok && !on) ok = s.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);
         Hands.nap(900);
         return new Hands.Done(ok ? on ? "Full screen now." : "Left full screen." : "There is no full screen button here.", ok ? null : now);
     }
 
     private Hands.Done button(Screen sc, Pattern p, String done, String missing) {
-        Screen.Item it = label(sc, p);
-        if (it == null) it = label(sc = reveal(sc), p);
-        if (it == null) return new Hands.Done(missing, sc);
-        return new Hands.Done(hands.press(it, false).startsWith("Tapped") ? done : "That did not work.", null);
+        return control(sc, p) ? new Hands.Done(done, null) : new Hands.Done(missing, hands.read());
+    }
+
+    /** Presses one of the player's own buttons. They vanish after a few seconds, so it brings them back and tries again. */
+    private boolean control(Screen sc, Pattern p) {
+        for (int i = 0; i < 3; i++) {
+            Screen now = label(sc, p) != null ? sc : reveal(sc);
+            Screen.Item it = label(now, p);
+            if (it != null && hands.press(it, false).startsWith("Tapped")) return true;
+            Hands.nap(200);
+            sc = hands.read();
+        }
+        return false;
     }
 
     /** Brings the player's hidden buttons up with one tap on the picture. */
