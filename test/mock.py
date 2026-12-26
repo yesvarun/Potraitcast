@@ -71,12 +71,11 @@ class H(BaseHTTPRequestHandler):
             f = q['contents'][-1]['parts'][0]['functionResponse']
             scr, last = f['response'].get('screen', ''), f['response']['result']
             shot = len(f.get('parts', [{}])[0].get('inlineData', {}).get('data', ''))
-            # first try with the picture inside is refused, as an older model might
-        if shot and not state.get('refused'):
-            state['refused'] = 1
-            return self.out(400, {'error': {'message': 'function response parts not supported'}})
-        shot = shot or sum(len(p['inlineData']['data']) for p in q['contents'][-1]['parts'] if 'inlineData' in p) if n else 0
-        assert f['id'] == 'c%d' % (n - 1) and q['contents'][-2]['parts'][0]['thoughtSignature'] == 'sig'
+            if shot and not state.get('refused'):      # refuse a picture inside the result once
+                state['refused'] = 1
+                return self.out(400, {'error': {'message': 'function response parts not supported'}})
+            shot = shot or sum(len(p['inlineData']['data']) for p in q['contents'][-1]['parts'] if 'inlineData' in p)
+            assert f['id'] == 'c%d' % (n - 1) and q['contents'][-2]['parts'][0]['thoughtSignature'] == 'sig'
         old = raw.count('App: ')
         log.write('--- %s step %d bytes=%d screens=%d shot=%d last=%s\n%s\n' % (task, n, len(raw), old, shot, last, scr)); log.close()
         name, args = script(task, n, scr, last)
