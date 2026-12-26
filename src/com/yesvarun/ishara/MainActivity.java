@@ -175,9 +175,11 @@ public final class MainActivity extends Activity {
         LinearLayout c = card(habits.isEmpty() ? "Try one" : "Your usual");
         List<String> l = new ArrayList<>();
         for (Memory.Habit h : habits) l.add(h.asRequest());
-        String[][] first = {{"Read me today's Punjab news from The Tribune", "ਪੰਜਾਬੀ ਟ੍ਰਿਬਿਊਨ ਦੀਆਂ ਖ਼ਬਰਾਂ ਸੁਣਾ", "ਸਤਿੰਦਰ ਸਰਤਾਜ ਦੇ ਗਾਣੇ ਦਿਖਾ"}, {"ਅੱਜ ਦੀਆਂ ਖ਼ਬਰਾਂ ਸੁਣਾ", "ਸਤਿੰਦਰ ਸਰਤਾਜ ਦਾ ਗਾਣਾ ਲਾ ਦੇ", "ਸਕ੍ਰੀਨ ਤੇ ਕੀ ਹੈ?"},
-                {"आज की ताज़ा ख़बरें सुनाओ", "सुबह साढ़े पाँच का अलार्म लगाओ", "यूट्यूब पर कोई अच्छी ग़ज़ल चलाओ"}, {"Read me today's Punjab news from The Tribune", "What is on my screen right now?", "Find a good dhaba on the way to Bathinda"}};
-        for (String s : first[store.language()]) if (l.size() < (habits.isEmpty() ? 3 : 4) && !l.contains(s)) l.add(s);
+        String[][] first = {{"Punjab news from The Tribune", "ਪੰਜਾਬੀ ਟ੍ਰਿਬਿਊਨ ਦੀਆਂ ਖ਼ਬਰਾਂ ਸੁਣਾ", "ਸਤਿੰਦਰ ਸਰਤਾਜ ਦੇ ਗਾਣੇ ਦਿਖਾ"}, {"ਅੱਜ ਦੀਆਂ ਖ਼ਬਰਾਂ ਸੁਣਾ", "ਸਤਿੰਦਰ ਸਰਤਾਜ ਦਾ ਗਾਣਾ ਲਾ ਦੇ", "ਸਕ੍ਰੀਨ ਤੇ ਕੀ ਹੈ?"},
+                {"आज की ताज़ा ख़बरें सुनाओ", "सुबह साढ़े पाँच का अलार्म लगाओ", "यूट्यूब पर कोई अच्छी ग़ज़ल चलाओ"}, {"Punjab news from The Tribune", "What is on my screen right now?", "Find a good dhaba on the way to Bathinda"}};
+        boolean news = false;
+        for (Memory.Habit h : habits) news |= h.kind.equals("news");
+        for (String s : first[store.language()]) if (!(news && s.matches(".*(news|ਖ਼ਬਰਾਂ|ख़बरें).*")) && l.size() < (habits.isEmpty() ? 3 : 4) && !l.contains(s)) l.add(s);
         for (String s : l) {
             Button b = chip(s, false);
             b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);

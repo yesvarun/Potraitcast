@@ -42,6 +42,7 @@ final class Overlay {
     private final WindowManager.LayoutParams bubbleAt;
     private boolean bubbleShown, bubbleWanted;
     private volatile boolean isLive;
+    private volatile boolean passing;       // Ishara itself is touching the screen, so a touch on its own button means nothing
 
     private final TextView caption;
     private final WindowManager.LayoutParams captionAt;
@@ -174,6 +175,8 @@ final class Overlay {
 
     /** While Ishara makes a finger movement, its own button and cards let it pass. */
     void letThrough(boolean on) {
+        if (on) passing = true;
+        else main.postDelayed(() -> passing = false, 220);
         Runnable r = () -> {
             flag(bubbleAt, on);
             if (bubbleShown) wm.updateViewLayout(bubble, bubbleAt);
@@ -181,7 +184,7 @@ final class Overlay {
         if (!on) { main.post(r); return; }
         java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
         main.post(() -> { r.run(); done.countDown(); });
-        try { done.await(500, java.util.concurrent.TimeUnit.MILLISECONDS); Thread.sleep(40); } catch (InterruptedException ignored) {}
+        try { done.await(500, java.util.concurrent.TimeUnit.MILLISECONDS); Thread.sleep(70); } catch (InterruptedException ignored) {}
     }
 
     private static void flag(WindowManager.LayoutParams p, boolean on) {
@@ -196,6 +199,7 @@ final class Overlay {
             s.startActivity(new Intent(s, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); };
         @SuppressLint("ClickableViewAccessibility")
         @Override public boolean onTouch(View v, MotionEvent e) {
+            if (passing) { main.removeCallbacks(hold); moved = true; return true; }
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     ox = e.getRawX(); oy = e.getRawY();

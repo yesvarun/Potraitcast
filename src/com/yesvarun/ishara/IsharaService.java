@@ -162,7 +162,7 @@ public final class IsharaService extends AccessibilityService {
             if (!hands.memory.on()) return;
             for (Memory.Habit h : hands.memory.habits(6)) {
                 if (!h.kind.equals("news")) continue;
-                String w = h.what.toLowerCase(Locale.ROOT), section = w.contains(",") ? w.replaceAll(".*, | section", "") : "";
+                String w = h.what.toLowerCase(Locale.ROOT), section = w.contains("(") ? w.replaceAll(".*\\(|\\).*", "") : "";
                 String source = w.startsWith("the tribune") ? "tribune" : w.replace(' ', '_');
                 new Thread(() -> { try { News.load(News.address(source, section, "")); Log.i("Ishara", "news ready " + source); } catch (java.io.IOException ignored) {} }).start();
                 return;

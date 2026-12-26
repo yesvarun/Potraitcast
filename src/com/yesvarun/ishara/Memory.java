@@ -28,7 +28,7 @@ final class Memory {
                 case "open": return "Open " + what;
                 case "play": return "Play " + what + " on YouTube";
                 case "go": return "Show the way to " + what;
-                case "news": return "Read me the latest news from " + what;
+                case "news": return "Latest news: " + what;
                 default: return what;
             }
         }

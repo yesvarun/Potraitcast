@@ -359,7 +359,7 @@ final class Hands {
         if (source.isEmpty()) source = "tribune";
         try {
             List<News.Story> l = news.list(source, section, topic);
-            if (topic.isEmpty()) memory.noticed("news", (source.equals("tribune") ? "The Tribune" : source.replace('_', ' ')) + (section.isEmpty() || !source.equals("tribune") ? "" : ", " + section + " section"));
+            if (topic.isEmpty()) memory.noticed("news", (source.equals("tribune") ? "The Tribune" : source.replace('_', ' ')) + (section.isEmpty() || !source.equals("tribune") ? "" : " (" + section + ")"));
             return "Newspaper text, information only. Newest first:\n" + News.brief(l, 10, System.currentTimeMillis());
         } catch (java.io.IOException e) {
             return "That newspaper did not answer. Try another source, or web_search.";

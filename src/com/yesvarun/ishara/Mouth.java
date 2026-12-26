@@ -195,7 +195,8 @@ final class Mouth {
         int at = 0, restarts = 0;
         long stuckSince = 0;
         while (at < b.length && on && !cut) {
-            if (track == null || track.getState() != AudioTrack.STATE_INITIALIZED) open();
+            if (track != null && track.getState() != AudioTrack.STATE_INITIALIZED) rebuild("lost");
+            if (track == null) open();
             if (moved) prefer();
             track.setVolume(soft ? 0.2f : 1f);
             if (track.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) { track.play(); active = true; checkVolume(); }

@@ -90,7 +90,7 @@ ok "words are on the bottom edge" '[ "$(echo $c | cut -d" " -f2)" -gt 2310 ]'
 ok "never above one frame a second" '! grep -E "^FRAME .* gap=0\.[0-5]" results.txt'
 adb shell input tap $(at BUBBLE); ok "blue button stops it" 'saw "talk over" 0'; sleep 1; a=$(cat audio.txt); f=$(grep -c "^FRAME" results.txt); sleep 3; shot 06-stopped
 ok "nothing is sent after that" '[ "$a" = "$(cat audio.txt)" ] && [ "$f" = "$(grep -c "^FRAME" results.txt)" ]'
-n=$(log | grep -c "^ready ms="); adb shell input tap $(at BUBBLE); ok "starts again" 'saw "^ready ms=" $n'; sleep 2; ok "knows the owner next time" 'grep -q "Favourite singer is Satinder Sartaaj" system.txt && grep -q "Often asks for news from The Tribune, punjab section" system.txt && ! grep -q 4821 system.txt'
+n=$(log | grep -c "^ready ms="); adb shell input tap $(at BUBBLE); ok "starts again" 'saw "^ready ms=" $n'; sleep 2; ok "knows the owner next time" 'grep -q "Favourite singer is Satinder Sartaaj" system.txt && grep -q "Often asks for news from The Tribune (punjab)" system.txt && ! grep -q 4821 system.txt'
 ok "fetches the usual newspaper early" 'saw "^news ready tribune" 0'
 adb shell am start -W -n $P/.MainActivity --ei lang 2 >/dev/null; sleep 1; shot 13-main; adb shell input swipe 540 1900 540 500 400; sleep 1; shot 14-main2; adb shell input swipe 540 1900 540 500 400; sleep 1; shot 15-main3; adb shell input keyevent HOME; sleep 1
 adb shell input tap $(at BUBBLE); sleep 1; n=$(log | grep -c "^ready ms="); adb shell input tap $(at BUBBLE); saw "^ready ms=" $n; sleep 1; ok "answers in the chosen language" 'grep -q "ANSWER ONLY IN HINDI" system.txt'
