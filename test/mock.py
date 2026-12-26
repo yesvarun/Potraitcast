@@ -1,5 +1,5 @@
 """A stand-in for Gemini Live. It speaks the same protocol over a WebSocket; each typed task has a fixed script."""
-import asyncio, base64, io, json, math, re, struct, time
+import asyncio, base64, io, json, math, os, re, struct, time
 import websockets
 from PIL import Image, ImageStat
 
@@ -92,7 +92,7 @@ async def serve(ws, *a):
                     if f and not f.done(): f.set_result(r['response'])
                 continue
             r = o['realtimeInput']
-            if 'audio' in r: S['audio'] += 1; open('audio.txt', 'w').write(str(S['audio']))
+            if 'audio' in r: S['audio'] += 1; open('audio.tmp', 'w').write(str(S['audio'])); os.replace('audio.tmp', 'audio.txt')
             elif 'video' in r:
                 b = base64.b64decode(r['video']['data']); im = Image.open(io.BytesIO(b)); now = time.time()
                 gap = now - S['frames'][-1] if S['frames'] else 9; S['frames'].append(now)
