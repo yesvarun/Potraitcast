@@ -72,11 +72,6 @@ ok "the video went on, only quieter" 'log | grep "^FOCUS" | tail -1 | grep -q "F
 ok "leaves full screen" 'task exitfull'
 adb shell am force-stop com.nothing 2>/dev/null; adb shell input keyevent HOME; sleep 2
 
-# depends on the emulator's YouTube and internet, so it only informs
-adb shell pm grant com.google.android.youtube android.permission.POST_NOTIFICATIONS; adb shell monkey -p com.google.android.youtube 1 >/dev/null 2>&1; sleep 12; adb shell input keyevent HOME; sleep 1
-task ytlist && echo "INFO youtube lists results" || echo "INFO youtube gave no list"; shot 14-ytlist
-task yt && echo "INFO youtube plays" || echo "INFO youtube did not play"; sleep 1; shot 08-youtube; adb shell input keyevent HOME; sleep 1
-
 n=$(log | grep -c "again=true"); task goaway; ok "moves to a new line in time" 'saw "again=true" $n 30 && grep "^SETUP" results.txt | tail -1 | grep -q "handle=h"'
 n=$(log | grep -c "again=true"); task drop; ok "recovers from a lost line" 'saw "again=true" $n 30'
 ok "works after that" 'task next'
