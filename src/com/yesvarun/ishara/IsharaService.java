@@ -122,6 +122,7 @@ public final class IsharaService extends AccessibilityService {
         private boolean newTurn = true;
         private volatile int plan;              // goes up when the owner speaks, so older steps are not carried out
         private String lastSpoken = "";
+        private volatile long voiceAt, toolAt;
 
         Talk(String f) { first = f; }
 
@@ -166,6 +167,8 @@ public final class IsharaService extends AccessibilityService {
             if (!mine()) return;
             if (spoken.length() > 0) { heard.setLength(0); spoken.setLength(0); }
             heard.append(w);
+            // New words that began after the last step was planned: a change of course while it works silently.
+            if (voiceAt > toolAt + 150 && toolAt > 0) { plan++; toolAt = 0; Log.i("Ishara", "steered while working"); }
             eyes.wake(false);
             // Heard its own voice from the speaker: be stricter from now on.
             if (heard.length() > 14 && !lastSpoken.isEmpty() && echoes(heard.toString(), lastSpoken) && ears.ease < 2.2) {
@@ -187,6 +190,7 @@ public final class IsharaService extends AccessibilityService {
             if (!mine()) return;
             long asked = SystemClock.elapsedRealtime();
             int then = plan;
+            toolAt = asked;
             eyes.wake(false);
             worker.execute(() -> {
                 if (!mine() || c.cancelled) { Log.i("Ishara", "skipped " + c.name); return; }
@@ -212,7 +216,7 @@ public final class IsharaService extends AccessibilityService {
         @Override public void sound(byte[] pcm) { if (mine()) line.sendAudio(pcm); }
         @Override public void level(float v, boolean voice) {
             overlay.level(voice ? v : 0);
-            if (voice && !wasVoice) eyes.wake(true);        // a fresh look when the owner starts to speak
+            if (voice && !wasVoice) { voiceAt = SystemClock.elapsedRealtime(); eyes.wake(true); }      // a fresh look when the owner speaks
             wasVoice = voice;
         }
         @Override public void broken() { main.post(() -> { if (mine()) stop("Another app is using the microphone, or it is not allowed."); }); }

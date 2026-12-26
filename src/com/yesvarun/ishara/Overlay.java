@@ -66,13 +66,14 @@ final class Overlay {
         bubble.setOnTouchListener(new Drag());
         if (BuildConfig.DEBUG) where("BUBBLE", bubble);
 
-        caption = text(12, INK, 1);
+        caption = text(11, INK, 1);
+        caption.setIncludeFontPadding(false);
         caption.setSingleLine(true);
         caption.setPadding(px(12), 0, px(12), 0);
         caption.setBackgroundColor(0x73101628);
         caption.setShadowLayer(px(2), 0, 0, 0xFF000000);
         caption.setGravity(Gravity.CENTER);
-        captionAt = params(-1, px(24));
+        captionAt = params(-1, px(17));
         captionAt.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
         captionAt.setFitInsetsTypes(0);                                        // the very bottom edge, below the app
         captionAt.gravity = Gravity.BOTTOM;
@@ -271,7 +272,9 @@ final class Overlay {
         main.removeCallbacks(hideCaption);
         int bar = wm.getMaximumWindowMetrics().getWindowInsets()
                 .getInsetsIgnoringVisibility(android.view.WindowInsets.Type.navigationBars()).bottom;
-        captionAt.height = Math.max(px(20), Math.min(bar, px(48)));
+        // Between the app and the swipe line or buttons: mostly in the system's own strip, 6 dp over the app.
+        captionAt.height = px(17);
+        captionAt.y = bar >= px(16) ? bar - px(11) : 0;
         caption.setText(t);
         caption.setTextColor(color);
         if (!captionShown) { wm.addView(caption, captionAt); captionShown = true; } else wm.updateViewLayout(caption, captionAt);
