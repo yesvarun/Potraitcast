@@ -80,7 +80,7 @@ final class Hands {
                 if (w > 0) nap(w * 1000L);
                 return new Done("This is the screen now.", read());
         }
-        Screen sc = read();
+        Screen sc = steady();
         if (sc.privateApp != null) return new Done("Not allowed here.", sc);
         switch (name) {
             case "tap": case "long_press": return touch(sc, a, name.equals("long_press"));
@@ -88,6 +88,13 @@ final class Hands {
             case "scroll": return after(scroll(sc, a.optString("direction", "down"), a.optInt("times", 1)));
         }
         return new Done("There is no such function.", null);
+    }
+
+    /** The screen now. If a private one is just going away, waits a moment for what comes after it. */
+    Screen steady() {
+        Screen sc = read();
+        for (int i = 0; sc.privateApp != null && !sc.systemGate && i < 9; i++) { nap(130); sc = read(); }
+        return sc;
     }
 
     Screen read() { return Screen.read(s, store, display()); }

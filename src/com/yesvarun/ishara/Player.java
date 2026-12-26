@@ -32,6 +32,7 @@ final class Player {
     private final IsharaService s;
     private final Hands hands;
     private final AudioManager am;
+    private final List<String> found = new ArrayList<>();          // the titles last offered, in order
 
     Player(IsharaService service, Hands h) { s = service; hands = h; am = s.getSystemService(AudioManager.class); }
 
@@ -60,10 +61,16 @@ final class Player {
 
     Hands.Done youtube(String q, boolean choose, int pick) {
         if (pick > 0) {
+            if (pick > found.size()) return new Hands.Done("There are only " + found.size() + " choices. Search again with choose.", hands.read());
+            String want = found.get(pick - 1);
             Screen sc = hands.read();
-            List<Screen.Item> l = videos(sc);
-            if (pick > l.size()) return new Hands.Done("Only " + l.size() + " videos are on the screen. Tap one by its title, or scroll.", sc);
-            return open(l.get(pick - 1));
+            for (int i = 0; i < 7; i++) {                         // it may have been scrolled away: look up first, then down
+                for (Screen.Item it : videos(sc)) if (it.label.equals(want)) return open(it);
+                hands.swipeUp(i < 4 ? -0.5f : 0.9f);
+                Hands.nap(450);
+                sc = hands.read();
+            }
+            return new Hands.Done("That video is not on the page any more. Search for its title.", sc);
         }
         if (q.trim().isEmpty()) return new Hands.Done("Say what to look for.", null);
         try {
@@ -83,15 +90,23 @@ final class Player {
             if (sc.systemGate) return new Hands.Done("YouTube is asking for a permission first. The owner must answer it.", sc);
             l = videos(sc);
             boolean ad = sc.text().contains("Sponsored");
-            if (!l.isEmpty() && (l.size() > 1 || !choose || scrolled > 0)) break;
+            if (!l.isEmpty()) break;
             if (ad && SystemClock.uptimeMillis() - Math.max(start + 1500, scrolled) > 1200) { hands.swipeUp(0.45f); scrolled = SystemClock.uptimeMillis(); }
             Hands.nap(200);
         }
         if (l.isEmpty()) return new Hands.Done(sc != null && sc.text().toLowerCase().contains("problem")
                 ? "YouTube says there is a problem. Try again." : "YouTube has not shown any results yet. Use read_screen to look again.", sc);
         if (choose) {
-            StringBuilder b = new StringBuilder("Results on the screen. Offer these, then call play_youtube with pick:");
-            for (int i = 0; i < l.size() && i < 5; i++) b.append("\n").append(i + 1).append(". ").append(Times.brief(l.get(i).label));
+            found.clear();
+            for (Screen.Item it : l) if (!found.contains(it.label)) found.add(it.label);
+            for (int i = 0; i < 4 && found.size() < 4; i++) {      // only one or two fit on a phone screen
+                hands.swipeUp(0.5f);
+                Hands.nap(500);
+                sc = hands.read();
+                for (Screen.Item it : videos(sc)) if (!found.contains(it.label) && found.size() < 5) found.add(it.label);
+            }
+            StringBuilder b = new StringBuilder("Found these. Offer them, then call play_youtube with pick:");
+            for (int i = 0; i < found.size(); i++) b.append("\n").append(i + 1).append(". ").append(Times.brief(found.get(i)));
             return new Hands.Done(b.toString(), sc);
         }
         Screen.Item best = l.get(0);
@@ -128,7 +143,7 @@ final class Player {
     // ---- the player -------------------------------------------------------------------------
 
     Hands.Done video(String action, int seconds) {
-        Screen sc = hands.read();
+        Screen sc = hands.steady();
         boolean seen = sc.privateApp == null;
         switch (action) {
             case "play": return new Hands.Done(playPause(sc, true), null);
