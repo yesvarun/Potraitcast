@@ -1,0 +1,8 @@
+name: Ishara lab
+on: { push: { branches: [ishara-lab] } }
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash lab/feeds.sh
