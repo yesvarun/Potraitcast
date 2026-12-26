@@ -110,6 +110,29 @@ adb shell input keyevent HOME; sleep 1; adb shell input tap $(at BUBBLE); sleep 
 touch full4; start; ok "tries another live model" 'saw "^model=gemini-live-1" 0'; adb shell input tap $(at BUBBLE); sleep 2; rm full4
 touch prepay; start; ok "says when a project has no credit" 'saw "talk over: This key" 0'; shot 11-problem
 adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 2; shot 12-reason; rm prepay
+
+# A TV is connected: the real Smooth Wheel and Portrait Cast, and a second screen
+W=com.yesvarun.smoothwheel
+adb install -g smooth-wheel-7.apk; adb install -g v3.apk; adb shell appops set portrait.cast SYSTEM_ALERT_WINDOW allow
+adb shell settings put secure enabled_accessibility_services $P/$P.IsharaService:$W/$W.WheelService; sleep 5; adb shell input keyevent HOME; sleep 2
+tv() { adb shell settings put global overlay_display_devices "$1"; }
+asked() { saw "^tv offer: $1" 0 40; }
+tv 320x200/120
+ok "TV: asks about Smooth Wheel first" 'asked "Smooth Wheel is already on" && ! log | grep -q "tv offer: Start Portrait"'; sleep 1; shot 16-tv1; adb shell input tap $(at NO)
+ok "TV: turns Smooth Wheel off" 'saw "^tv did: Smooth Wheel is off" 0 30'
+ok "TV: then asks about Portrait Cast" 'asked "Start Portrait Cast"'; sleep 1; shot 17-tv2; adb shell input tap $(at YES)
+ok "TV: presses Start in Portrait Cast" 'saw "^tv did: Choose" 0 30'; sleep 3; shot 18-tv3
+ok "TV: Android asks about sharing the screen" 'adb shell dumpsys activity activities | grep -q MediaProjectionPermission'
+adb shell input keyevent BACK; sleep 1; adb shell input keyevent HOME
+tv none; sleep 3; tv 320x200/120; sleep 6
+ok "TV: a short drop does not ask again" '[ "$(log | grep -c "^tv offer")" = 2 ]'
+tv none; sleep 18; tv 320x200/120
+ok "TV: asks to start it next time" 'asked "Start Smooth Wheel"'; sleep 1; adb shell input tap $(at YES)
+ok "TV: turns Smooth Wheel on" 'saw "^tv did: Smooth Wheel is on" 0 30'
+saw "^tv offer: Start Portrait Cast" 1 40; sleep 1; adb shell input tap $(at NO); sleep 2
+ok "TV: Not now is respected" '[ "$(log | grep -c "^tv did: Choose")" = 1 ]'
+adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 1; adb shell input swipe 540 1900 540 300 400; sleep 1; shot 19-tvcard; tv none; adb shell input keyevent HOME
+
 ok "no crash" '! log | grep -q "FATAL EXCEPTION"'
 log | grep -E "^(ready|did|result)" | cut -c1-150
 

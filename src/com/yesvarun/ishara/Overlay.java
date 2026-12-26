@@ -49,7 +49,7 @@ final class Overlay {
     private boolean captionShown;
     private final Runnable hideCaption = this::dropCaption;
 
-    private LinearLayout card;
+    private volatile LinearLayout card;
     private WindowManager.LayoutParams cardAt;
     private Consumer<Boolean> answer;
     private final Runnable noAnswer = () -> reply(false);
@@ -375,13 +375,51 @@ final class Overlay {
         });
     }
 
-    void clearQuestion() { main.post(this::closeCard); }
+    void clearQuestion() { main.post(() -> { if (offered == null) closeCard(); }); }      // the TV questions stay
+
+    static final int NO = 0, YES = 1, NO_ANSWER = 2, PUSHED_ASIDE = 3;
+    private java.util.function.IntConsumer offered;
+
+    boolean isAsking() { return card != null; }
+
+    /** A question from the phone itself, not from the conversation. Always answers exactly once. */
+    void offer(String question, String no, String yes, java.util.function.IntConsumer then) {
+        main.post(() -> {
+            openCard(question);
+            offered = then;
+            LinearLayout row = new LinearLayout(s);
+            Button n = button(no, 0x26FFFFFF, INK), y = button(yes, MARIGOLD, 0xFF2A1E00);
+            LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, px(56), 1), b = new LinearLayout.LayoutParams(0, px(56), 1);
+            b.leftMargin = px(10);
+            row.addView(n, a);
+            row.addView(y, b);
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+            rp.topMargin = px(16);
+            card.addView(row, rp);
+            n.setOnClickListener(v -> settle(NO));
+            y.setOnClickListener(v -> settle(YES));
+            if (BuildConfig.DEBUG) { where("NO", n); where("YES", y); }
+            wm.addView(card, cardAt);
+            LinearLayout mine = card;
+            main.postDelayed(() -> { if (card == mine) settle(NO_ANSWER); }, 60000);
+        });
+    }
+
+    private void settle(int how) {
+        java.util.function.IntConsumer o = offered;
+        offered = null;
+        closeCard();
+        if (o != null) o.accept(how);
+    }
+
+    void closeOffer() { main.post(() -> { if (offered != null) settle(NO_ANSWER); }); }
 
     private void closeCard() {
         main.removeCallbacks(noAnswer);
         answer = null;
         if (card != null && card.isAttachedToWindow()) wm.removeView(card);
         card = null;
+        if (offered != null) { java.util.function.IntConsumer o = offered; offered = null; o.accept(PUSHED_ASIDE); }
     }
 
     void removeAll() {

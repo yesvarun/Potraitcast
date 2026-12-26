@@ -28,6 +28,7 @@ public final class IsharaService extends AccessibilityService {
     private Store store;
     private Overlay overlay;
     private Hands hands;
+    private Tv tv;
     private volatile long lastChange;
     private volatile Talk talk;
 
@@ -45,6 +46,7 @@ public final class IsharaService extends AccessibilityService {
             @Override public void options(String q, List<String> o) { overlay.options(q, o, c -> tell("The owner tapped the choice: " + c)); }
             @Override public void clearQuestion() { overlay.clearQuestion(); }
         });
+        tv = new Tv(this, store, overlay, hands, worker);
         live = this;
         overlay.showBubble(store.bubble());
         Log.i("Ishara", "service on");
@@ -56,6 +58,7 @@ public final class IsharaService extends AccessibilityService {
     private void shutDown() {
         if (live != this) return;
         live = null;
+        tv.close();
         stop(null);
         overlay.removeAll();
         worker.shutdown();

@@ -115,6 +115,10 @@ final class Store {
     int voiceOut() { return Math.max(0, Math.min(3, p.getInt("voice_out", 0))); }
     void voiceOut(int v) { p.edit().putInt("voice_out", v).apply(); }
 
+    /** What to do with a helper app when a TV is connected: Tv.ASK, ALWAYS or NEVER. */
+    int tvMode(String pkg) { return p.getInt("tv_" + pkg, Tv.ASK); }
+    void tvMode(String pkg, int mode) { p.edit().putInt("tv_" + pkg, mode).apply(); }
+
     boolean earphoneMic() { return p.getBoolean("ear_mic", false); }
     void earphoneMic(boolean b) { p.edit().putBoolean("ear_mic", b).apply(); }
 

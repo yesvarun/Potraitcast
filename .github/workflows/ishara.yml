@@ -37,6 +37,10 @@ jobs:
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      # The two helper apps exactly as they are on the phone.
+      - run: |
+          for t in smooth-wheel-7 v3; do gh api repos/$GITHUB_REPOSITORY/releases/tags/$t --jq '.assets[0].browser_download_url' | xargs curl -sSL -o $t.apk; done; ls -l *.apk
+        env: { GH_TOKEN: "${{ github.token }}" }
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
@@ -61,5 +65,5 @@ jobs:
         run: |
           mv release.apk Ishara.apk
           gh release create "ishara-${{ github.run_number }}" Ishara.apk -R "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --latest=false --title "Ishara 3.0 (build ${{ github.run_number }})" \
+            --target "$GITHUB_SHA" --latest=false --title "Ishara 3.1 (build ${{ github.run_number }})" \
             --notes "Live: tap the blue button and keep talking. It listens, watches the screen as video, talks back and works the phone until you tap again. Needs your own Gemini API key. Android 11 or newer."

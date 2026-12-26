@@ -127,6 +127,7 @@ public final class MainActivity extends Activity {
         problem();
         if (ready) usual();
         sound();
+        tvCard();
         memoryCard();
         settings();
         keyCard();
@@ -228,6 +229,17 @@ public final class MainActivity extends Activity {
             m.close();
             toast(bad[0] != null ? bad[0] : where.isEmpty() ? "The sound did not start. Try another place for the voice." : "Two notes played on: " + where + ". If you did not hear them, turn the volume up there or choose another place.");
         }, 1700);
+    }
+
+    private void tvCard() {
+        String[] pkgs = {Tv.WHEEL, Tv.CAST}, names = {"Smooth Wheel", "Portrait Cast"}, modes = {"Ask me", "Start by itself", "Do nothing"};
+        LinearLayout c = card("When a TV is connected");
+        for (int i = 0; i < 2; i++) {
+            String pkg = pkgs[i], name = names[i];
+            boolean there = getPackageManager().getLaunchIntentForPackage(pkg) != null;
+            row(c, name, there ? modes[store.tvMode(pkg)] : "Not installed", v -> { if (there) pick(name, modes, store.tvMode(pkg), m -> store.tvMode(pkg, m)); });
+        }
+        note(c, "Asked one after the other. For Portrait Cast, Android always asks you once more before the screen is shared.");
     }
 
     private void memoryCard() {
