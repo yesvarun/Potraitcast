@@ -34,7 +34,7 @@ final class Mouth {
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
         // Songs and videos get quieter while Ishara speaks, and come back after.
         focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(a)
-                .setOnAudioFocusChangeListener(c -> { if (c < 0) lostAt = SystemClock.elapsedRealtime(); }).build();
+                .setOnAudioFocusChangeListener(change -> { if (change < 0) lostAt = SystemClock.elapsedRealtime(); }).build();
         int min = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
         track = new AudioTrack.Builder().setAudioAttributes(a)
                 .setAudioFormat(new AudioFormat.Builder().setSampleRate(RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT)
