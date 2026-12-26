@@ -100,8 +100,12 @@ final class Hands {
 
     /** Waits for the screen to react and calm down, but never long. */
     private Done after(String result) {
-        s.settle(result.startsWith("Opened") ? 2200 : 1300);
-        return new Done(result, read());
+        boolean opened = result.startsWith("Opened");
+        s.settle(opened ? 2200 : 1300);
+        Screen sc = read();
+        // The app being left can stay in front for a moment. If it is a private one, look again before saying "hidden".
+        for (int i = 0; opened && sc.privateApp != null && !sc.systemGate && i < 12; i++) { nap(150); sc = read(); }
+        return new Done(result, sc);
     }
 
     static void nap(long ms) { SystemClock.sleep(ms); }
