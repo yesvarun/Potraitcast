@@ -64,7 +64,11 @@ public final class MainActivity extends Activity {
         if (i.hasExtra("key")) store.saveApiKey(i.getStringExtra("key"));
         if (i.hasExtra("speak")) store.speak(i.getBooleanExtra("speak", true));
         if (i.hasExtra("private")) store.setPrivate(i.getStringExtra("private"), true);
-        if (i.hasExtra("cmd") && IsharaService.live != null) IsharaService.live.start(i.getStringExtra("cmd"));
+        if (i.hasExtra("cmd") && IsharaService.live != null) {
+            if (!i.hasExtra("stay")) moveTaskToBack(true);
+            String cmd = i.getStringExtra("cmd");
+            page.postDelayed(() -> IsharaService.live.start(cmd), 500);
+        }
         if (i.hasExtra("talk") && IsharaService.live != null) IsharaService.live.talk();
     }
 

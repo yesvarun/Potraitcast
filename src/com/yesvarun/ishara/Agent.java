@@ -97,13 +97,16 @@ final class Agent {
                     String result = act(name, args, screen, answer, response);
                     check();
                     if (phone.locked()) return new Result("The phone is locked, so I stopped.", false);
+                    boolean wasHidden = screen.privateApp != null;
                     screen = phone.read();
-                    if (screen.privateApp != null) {
+                    // Starting on top of a private app is fine: it stays unread, and alarms or other apps still work.
+                    // Arriving at one during the task is where Ishara stops.
+                    if (screen.privateApp != null && !wasHidden) {
                         return new Result(screen.systemGate
                                 ? "Android is asking for a permission. That is for you to decide."
                                 : screen.privateApp + " is a private app, so I stopped here.", false);
                     }
-                    response.put("result", result).put("screen", screen.text);
+                    response.put("result", result).put("screen", describe(screen));
                     answer.put("response", response);
                 }
                 answers.put(new JSONObject().put("functionResponse", answer));
@@ -170,6 +173,9 @@ final class Agent {
             case "torch": return phone.torch(a.optBoolean("on"));
             case "volume": return phone.volume(a.optInt("percent"));
             case "home": return phone.global("home");
+            case "wait":
+                sleep(1000L * Math.max(1, Math.min(5, a.optInt("seconds", 2))));
+                return "Waited.";
             case "ask_user": {
                 String t = phone.askAloud(a.optString("question"));
                 return t.isEmpty() ? "The owner did not answer." : "The owner answered: " + t;
@@ -216,9 +222,6 @@ final class Agent {
             }
             case "back": return phone.global("back");
             case "notifications": return phone.global("notifications");
-            case "wait":
-                sleep(1000L * Math.max(1, Math.min(5, a.optInt("seconds", 2))));
-                return "Waited.";
             case "look": {
                 if (!store.screenshots()) return "The owner has turned screenshots off. Use the text.";
                 String jpg = phone.screenshot();

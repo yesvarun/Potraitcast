@@ -7,7 +7,7 @@ shot() { adb exec-out screencap -p > "$1.png"; }
 log() { adb logcat -d -v raw -s Ishara:V IsharaTest:V AndroidRuntime:E 2>/dev/null; }
 # where a button is: last logged position
 at() { adb logcat -d -v raw -s IsharaAt:I | grep "^$1 " | tail -1 | cut -d' ' -f2-; }
-task() { adb shell am start -W -n $P/.MainActivity --es cmd "'$1'" >/dev/null 2>&1; }
+task() { adb shell am start -W -n $P/.MainActivity --es cmd "'$1'" $2 >/dev/null 2>&1; }
 result() { for i in $(seq 1 ${2:-30}); do [ "$(log | grep -c '^result')" -gt "$1" ] && break; sleep 1; done; log | grep '^result' | tail -1; }
 count() { log | grep -c '^result'; }
 
@@ -49,17 +49,17 @@ task look; r=$(result $n); echo "$r"; ok "screenshot and point tap" '[[ "$r" == 
 ok "screenshot was attached" 'grep -Eq "look step 2 .*shot=[1-9][0-9]{3,}" requests.txt'
 
 n=$(count); task scroll; r=$(result $n); echo "$r"; ok "misspelt app name and scroll" '[[ "$r" == *scrolled=True* ]]'
-n=$(count); task alarm; r=$(result $n); echo "$r"; ok "alarm" 'grep -q "asked to set an alarm for 05:30" requests.txt'; sleep 2; shot 06-alarm
+n=$(count); task alarm "--ez stay true"; r=$(result $n); echo "$r"; ok "alarm" 'grep -q "asked to set an alarm for 05:30" requests.txt'; sleep 2; shot 06-alarm
 ok "only the newest screen is sent" '! grep -E "^--- .* screens=([3-9]|[1-9][0-9])" requests.txt'
 
 clock=$(adb shell pm list packages | grep -oE 'com\.(google\.)?android\.deskclock' | head -1)
 adb shell am start -W -n $P/.MainActivity --es private $clock >/dev/null; sleep 1
 n=$(count); task private; r=$(result $n); echo "$r"; ok "private app refused" '[[ "$r" == *"private app"* ]]'
 
-n=$(count); task own; r=$(result $n); echo "$r"; ok "cannot open its own settings" '[[ "$r" == *"Not allowed"* ]]'
-n=$(count); task hidden; r=$(result $n); echo "$r"; ok "own settings are never read" '[[ "$r" == *hidden=True* ]] && ! grep -q "Private apps" requests.txt'
+n=$(count); task own "--ez stay true"; r=$(result $n); echo "$r"; ok "cannot open its own settings" '[[ "$r" == *"Not allowed"* ]]'
+n=$(count); task hidden "--ez stay true"; r=$(result $n); echo "$r"; ok "own settings are never read" '[[ "$r" == *hidden=True* ]] && ! grep -q "Private apps" requests.txt'
 
-n=$(count); task slow; sleep 4; shot 07-working; adb shell input tap $(at STOP); r=$(result $n 5); echo "$r"; ok "Stop works at once" '[[ "$r" == *Stopped* ]]'
+n=$(count); task slow "--ez stay true"; sleep 4; shot 07-working; adb shell input tap $(at STOP); r=$(result $n 5); echo "$r"; ok "Stop works at once" '[[ "$r" == *Stopped* ]]'
 
 adb shell input keyevent HOME; sleep 7; shot 08-bubble
 n=$(count); adb shell input tap $(at BUBBLE); sleep 2; shot 09-listening; r=$(result $n 25); echo "$r"; log | grep recorded

@@ -228,7 +228,13 @@ public final class IsharaService extends AccessibilityService implements Agent.P
         Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 .setClassName(pkg, best.activityInfo.name)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-        return go(i, "Opened " + label + ".");
+        String r = go(i, "Opened " + label + ".");
+        for (int k = 0; k < 40 && r.startsWith("Opened"); k++) {      // slow apps: wait until it is really in front
+            AccessibilityNodeInfo top = getRootInActiveWindow();
+            if (top != null && pkg.contentEquals(String.valueOf(top.getPackageName()))) return r;
+            pause(100);
+        }
+        return r.startsWith("Opened") ? "Asked Android to open " + label + ". It may still be loading." : r;
     }
 
     private static String squash(String s) { return s.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{M}\\p{N}]", ""); }
