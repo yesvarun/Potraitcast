@@ -30,7 +30,7 @@ import java.util.function.Consumer;
 /** The blue button, the captions, and the cards with choices or a Yes and No. */
 @SuppressLint({"ViewConstructor", "SetTextI18n"})
 final class Overlay {
-    private static final int INK = 0xFFEFF2FF, SOFT = 0xFFB4BEDD, PANEL = 0xF0141B33, BLUE = 0xFF2B47C9, MARIGOLD = 0xFFFFC94D;
+    private static final int INK = 0xFFEFF2FF, SOFT = 0xFFB4BEDD, PANEL = 0xF8141B33, BLUE = 0xFF2B47C9, MARIGOLD = 0xFFFFC94D;
 
     private final IsharaService s;
     private final Store store;
@@ -291,8 +291,10 @@ final class Overlay {
         q.setText(question);
         card.addView(q);
         cardAt = params(Math.min(screen().width() - px(24), px(480)), -2);
-        cardAt.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        cardAt.y = px(64);
+        // On the other half of the screen from the blue button, so stopping is always possible.
+        boolean top = bubbleShown && bubbleAt.y > screen().height() * 45 / 100;
+        cardAt.gravity = (top ? Gravity.TOP : Gravity.BOTTOM) | Gravity.CENTER_HORIZONTAL;
+        cardAt.y = px(top ? 128 : 64);
     }
 
     void ask(String question, Consumer<Boolean> then) {

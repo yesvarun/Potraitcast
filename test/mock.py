@@ -53,6 +53,7 @@ class Talk:
         if t == 'barge':
             await self.say('A very long answer that the owner cuts short.', 8); await asyncio.sleep(1.5)
             await self.send({'serverContent': {'interrupted': True}}); return True
+        if t == 'yt': r, s = await self.call('play_youtube', query='Satinder Sartaaj Udaarian'); await asyncio.sleep(3); return r.startswith('Playing')
         if t == 'goaway': await self.send({'goAway': {'timeLeft': '10s'}}); return True
         if t == 'drop': asyncio.get_event_loop().call_later(0.5, self.ws.transport.abort); return True
         return False

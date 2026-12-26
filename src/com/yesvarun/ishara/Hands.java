@@ -126,7 +126,7 @@ final class Hands {
             Screen.Item asked = it;
             boolean fresh = SystemClock.elapsedRealtime() - typedAt < 60000 && !lastTyped.isEmpty();
             owner.ask((money ? "This may spend money.\n\n" : "") + "Tap “" + Screen.cut(shown, 90) + "” in " + app + "?"
-                    + (fresh ? "\n\nText: “" + Screen.cut(lastTyped, 200) + "”" : ""), () -> confirmed(asked, label, x, y, sc));
+                    + (fresh && !money ? "\n\nText: “" + Screen.cut(lastTyped, 200) + "”" : ""), () -> confirmed(asked, label, x, y, sc));
             return new Done("The phone is now asking the owner to tap Yes or No. Nothing was tapped yet. Tell them what it is and the amount, "
                     + "then wait. You will be told the answer.", sc);
         }

@@ -21,7 +21,7 @@ adb install -g debug.apk
 adb shell settings put secure enabled_accessibility_services $P/$P.IsharaService
 adb shell settings put secure accessibility_enabled 1
 sleep 4
-ok "service starts" 'log | grep -q "service on"'
+ok "service starts" 'saw "service on" 0 60'
 adb shell am start -W -n $P/.MainActivity --es url http://127.0.0.1:8080 --es key test >/dev/null; sleep 3; shot 01-ready
 adb shell input keyevent HOME; sleep 3; shot 02-resting
 
@@ -63,6 +63,9 @@ ok "private app cannot be read or touched" 'grep "^RESULT private" results.txt |
 adb shell input keyevent HOME; sleep 1
 
 ok "owner can cut in" 'task barge'
+# depends on the emulator's YouTube and internet, so it only informs
+task yt && echo "INFO youtube plays" || echo "INFO youtube did not play"; sleep 1; shot 08-youtube; adb shell input keyevent HOME; sleep 1
+
 n=$(log | grep -c "again=true"); task goaway; ok "moves to a new line in time" 'saw "again=true" $n 30 && grep "^SETUP" results.txt | tail -1 | grep -q "handle=h"'
 n=$(log | grep -c "again=true"); task drop; ok "recovers from a lost line" 'saw "again=true" $n 30'
 ok "works after that" 'task next'
