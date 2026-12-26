@@ -8,7 +8,7 @@ android {
         minSdk 30
         targetSdk 34
         versionCode Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '1')
-        versionName '2.2'
+        versionName '2.3'
     }
     buildFeatures { buildConfig true }
     sourceSets {
@@ -20,7 +20,8 @@ android {
         // Test-only screen and local mock server access. Never part of the release APK.
         debug {
             manifest.srcFile 'debug/AndroidManifest.xml'
-            java.srcDirs = ['debug']
+            java.srcDirs = ['debug/com']
+            res.srcDirs = ['debug/res']
         }
     }
     buildTypes { release { signingConfig signingConfigs.debug } }

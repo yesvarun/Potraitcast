@@ -53,6 +53,7 @@ final class Eyes {
             try { look(); } catch (RuntimeException e) { Log.w("Ishara", "eyes", e); }
             int used = store.paid() ? 0 : line.lastMinute();
             long gap = SystemClock.elapsedRealtime() - busyAt < 60000 ? 1000 : 5000;
+            if (SystemClock.elapsedRealtime() - busyAt > 10000 && s.hands().player.playing()) gap = Math.max(gap, 4000);     // just watching
             if (used > 38000) gap = Math.max(gap, 3000);        // keep room for the owner's words
             synchronized (bell) {
                 long until = SystemClock.elapsedRealtime() + gap;

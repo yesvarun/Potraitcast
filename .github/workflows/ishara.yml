@@ -61,5 +61,5 @@ jobs:
         run: |
           mv release.apk Ishara.apk
           gh release create "ishara-${{ github.run_number }}" Ishara.apk -R "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --latest=false --title "Ishara 2.2 (build ${{ github.run_number }})" \
+            --target "$GITHUB_SHA" --latest=false --title "Ishara 2.3 (build ${{ github.run_number }})" \
             --notes "Live: tap the blue button and keep talking. It listens, watches the screen as video, talks back and works the phone until you tap again. Needs your own Gemini API key. Android 11 or newer."

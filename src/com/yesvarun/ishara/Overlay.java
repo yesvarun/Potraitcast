@@ -152,13 +152,25 @@ final class Overlay {
         boolean show = bubbleWanted || isLive;                  // while listening, the way to stop is always visible
         if (show == bubbleShown) return;
         if (show) {
-            Rect d = screen();
-            bubbleAt.x = clamp(store.bubbleX(d.width() - px(72)), d.width() - px(68));
-            bubbleAt.y = clamp(store.bubbleY(d.height() * 58 / 100), d.height() - px(120));
+            put();
             wm.addView(bubble, bubbleAt);
         } else wm.removeView(bubble);
         bubbleShown = show;
     }
+
+    private boolean sideways() { Rect d = screen(); return d.width() > d.height(); }
+
+    /** Where the person left it. On a sideways screen, at the right edge and half see-through, clear of the picture. */
+    private void put() {
+        Rect d = screen();
+        boolean side = sideways();
+        bubbleAt.x = side ? d.width() - px(112) : clamp(store.bubbleX(d.width() - px(72)), d.width() - px(68));
+        bubbleAt.y = side ? d.height() / 2 - px(34) : clamp(store.bubbleY(d.height() * 58 / 100), d.height() - px(120));
+        bubble.setAlpha(side ? 0.45f : 1f);
+    }
+
+    /** The screen was turned. */
+    void turned() { main.postDelayed(() -> { put(); if (bubbleShown) wm.updateViewLayout(bubble, bubbleAt); }, 250); }
 
     /** While Ishara makes a finger movement, its own button and cards let it pass. */
     void letThrough(boolean on) {
@@ -209,7 +221,7 @@ final class Overlay {
                         Rect d = screen();
                         bubbleAt.x = bubbleAt.x + px(34) < d.width() / 2 ? px(4) : d.width() - px(72);
                         if (bubbleShown) wm.updateViewLayout(bubble, bubbleAt);
-                        store.bubbleAt(bubbleAt.x, bubbleAt.y);
+                        if (!sideways()) store.bubbleAt(bubbleAt.x, bubbleAt.y);
                     } else s.toggle();
                     return true;
                 case MotionEvent.ACTION_CANCEL: main.removeCallbacks(hold);
@@ -345,7 +357,7 @@ final class Overlay {
                 Button b = button(o, 0x26FFFFFF, INK);
                 b.setMaxLines(2);
                 b.setEllipsize(TextUtils.TruncateAt.END);
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, px(54));
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, px(sideways() ? 44 : 54));
                 p.topMargin = px(i == 0 ? 14 : 8);
                 card.addView(b, p);
                 b.setOnClickListener(v -> { closeCard(); then.accept(o); });

@@ -3,7 +3,6 @@ package com.yesvarun.ishara;
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;
 import android.app.KeyguardManager;
-import android.app.SearchManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -20,7 +19,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.AlarmClock;
-import android.view.KeyEvent;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 
@@ -34,7 +32,6 @@ import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.regex.Pattern;
 
 /** Does things on the phone. Every call runs on one background thread, in order. */
 final class Hands {
@@ -50,33 +47,31 @@ final class Hands {
         Done(String r, Screen s) { result = r; screen = s; }
     }
 
-    private static final Pattern VIDEO = Pattern.compile("(?iu)(play video|\\bviews?\\b.*\\bago\\b|\\d+ (minutes?|seconds?|hours?)\\b.*\\bviews?\\b|देखे|ਵਿਊ)");
-    private static final Pattern AD = Pattern.compile("(?iu)(sponsored|\\bad\\b|install|play short|\\bshorts?\\b|channel$|playlist|\\bmix\\b)");
-
     private final IsharaService s;
     private final Store store;
     private final Overlay overlay;
     private final Owner owner;
+    final Player player;
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile String lastTyped = "";
     private volatile long typedAt;
 
-    Hands(IsharaService service, Store st, Overlay o, Owner w) { s = service; store = st; overlay = o; owner = w; }
+    Hands(IsharaService service, Store st, Overlay o, Owner w) { s = service; store = st; overlay = o; owner = w; player = new Player(service, this); }
 
     Done run(String name, JSONObject a) {
         if (s.getSystemService(KeyguardManager.class).isKeyguardLocked()
-                && !name.equals("media") && !name.equals("volume") && !name.equals("torch") && !name.equals("show_options"))
+                && !name.equals("video") && !name.equals("volume") && !name.equals("torch") && !name.equals("show_options"))
             return new Done("The phone is locked. The owner must unlock it first.", null);
         if (!name.equals("show_options") && !name.equals("read_screen") && !name.equals("volume")) owner.clearQuestion();
         switch (name) {
-            case "media": return new Done(media(a.optString("action")), null);
+            case "video": return player.video(a.optString("action"), a.optInt("seconds"));
             case "volume": return new Done(volume(a.optInt("percent")), null);
             case "torch": return new Done(torch(a.optBoolean("on")), null);
             case "set_alarm": return new Done(alarm(a.optInt("hour", -1), a.optInt("minute"), a.optString("label")), null);
             case "set_timer": return new Done(timer(a.optInt("seconds")), null);
             case "show_options": return new Done(options(a), null);
             case "open_app": return after(openApp(a.optString("name")));
-            case "play_youtube": return youtube(a.optString("query"), a.optBoolean("choose"));
+            case "play_youtube": return player.youtube(a.optString("query"), a.optBoolean("choose"), a.optInt("pick"));
             case "web_search": return after(go(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(a.optString("query")))), "Opened."));
             case "navigate": return after(go(new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(a.optString("place")))), "Opened the map."));
             case "press": return after(press(a.optString("button")));
@@ -153,7 +148,7 @@ final class Hands {
         s.tell("The owner tapped Yes. " + r + "\nScreen now:\n" + read().text());
     }
 
-    private String press(Screen.Item it, boolean hold) {
+    String press(Screen.Item it, boolean hold) {
         if (!it.node.refresh() || !it.node.isVisibleToUser()) return "It is gone now.";
         if (!it.node.isEnabled()) return "It is disabled right now.";
         int want = hold ? AccessibilityNodeInfo.ACTION_LONG_CLICK : AccessibilityNodeInfo.ACTION_CLICK;
@@ -214,20 +209,39 @@ final class Hands {
         return ok ? "Scrolled " + dir + "." : "The scroll did not work.";
     }
 
+    /** Moves the page up by a part of the screen, or down when negative. */
+    void swipeUp(float part) {
+        Rect d = display();
+        int cy = d.centerY(), dy = Math.round(d.height() * part / 2);
+        gesture(d.centerX(), cy + dy, d.centerX(), cy - dy, 260);
+    }
+
+    /** Quick taps on one spot: one, two for a double tap, or more. */
+    boolean taps(int x, int y, int count) {
+        Path p = new Path();
+        p.moveTo(x, y);
+        GestureDescription.Builder b = new GestureDescription.Builder();
+        for (int i = 0; i < count; i++) b.addStroke(new GestureDescription.StrokeDescription(p, i * 130L, 40));
+        return play(b.build());
+    }
+
     private boolean gesture(int x1, int y1, int x2, int y2, int ms) {
         Path p = new Path();
         p.moveTo(x1, y1);
         if (x1 != x2 || y1 != y2) p.lineTo(x2, y2);
+        return play(new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(p, 0, ms)).build());
+    }
+
+    private boolean play(GestureDescription moves) {
         CountDownLatch done = new CountDownLatch(1);
         AtomicBoolean ok = new AtomicBoolean();
         overlay.letThrough(true);                       // never press Ishara's own button
         try {
-            boolean sent = s.dispatchGesture(new GestureDescription.Builder()
-                    .addStroke(new GestureDescription.StrokeDescription(p, 0, ms)).build(), new AccessibilityService.GestureResultCallback() {
+            boolean sent = s.dispatchGesture(moves, new AccessibilityService.GestureResultCallback() {
                 @Override public void onCompleted(GestureDescription g) { ok.set(true); done.countDown(); }
                 @Override public void onCancelled(GestureDescription g) { done.countDown(); }
             }, main);
-            return sent && done.await(3, TimeUnit.SECONDS) && ok.get();
+            return sent && done.await(5, TimeUnit.SECONDS) && ok.get();
         } catch (InterruptedException e) { return false; }
         finally { overlay.letThrough(false); }
     }
@@ -245,28 +259,6 @@ final class Hands {
     }
 
     // ---- shortcuts --------------------------------------------------------------------------
-
-    private Done youtube(String q, boolean choose) {
-        String r = go(new Intent(Intent.ACTION_SEARCH).setPackage("com.google.android.youtube").putExtra(SearchManager.QUERY, q), "Opened YouTube results.");
-        if (!r.startsWith("Opened")) r = go(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(q))), "Opened YouTube results.");
-        if (!r.startsWith("Opened") || choose) return after(r);
-        long end = SystemClock.uptimeMillis() + 6000;
-        Screen sc = null;
-        nap(500);
-        while (SystemClock.uptimeMillis() < end) {
-            s.settle(700);
-            sc = read();
-            if (sc.privateApp != null) return new Done(r, sc);
-            if (sc.pkg.contains("youtube"))
-                for (Screen.Item it : sc.items)
-                    if (!it.plain && !it.editable && it.label.length() > 12 && VIDEO.matcher(it.label).find() && !AD.matcher(it.label).find()) {
-                        String t = press(it, false);
-                        if (t.startsWith("Tapped")) { s.settle(1200); return new Done("Playing: " + Screen.cut(it.label, 100), read()); }
-                    }
-            nap(150);
-        }
-        return new Done("YouTube results are open, but no video was started. Tap one.", sc == null ? read() : sc);
-    }
 
     private String openApp(String name) {
         String want = Screen.squash(name).replace(" ", "");
@@ -339,15 +331,6 @@ final class Hands {
         if (l.isEmpty()) return "Give the options.";
         owner.options(a.optString("question"), l);
         return "The choices are on the screen. Wait for the owner to say or tap one.";
-    }
-
-    private String media(String action) {
-        int k = action.equals("play") ? KeyEvent.KEYCODE_MEDIA_PLAY : action.equals("next") ? KeyEvent.KEYCODE_MEDIA_NEXT
-                : action.equals("previous") ? KeyEvent.KEYCODE_MEDIA_PREVIOUS : action.equals("stop") ? KeyEvent.KEYCODE_MEDIA_STOP : KeyEvent.KEYCODE_MEDIA_PAUSE;
-        AudioManager m = s.getSystemService(AudioManager.class);
-        m.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, k));
-        m.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, k));
-        return "Pressed " + action + ".";
     }
 
     private String volume(int percent) {

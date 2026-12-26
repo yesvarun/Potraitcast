@@ -67,6 +67,7 @@ public final class IsharaService extends AccessibilityService {
         if (t != null && e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) t.eyes.wake(true);
     }
     @Override public void onInterrupt() {}
+    @Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); if (overlay != null) overlay.turned(); }
 
     Hands hands() { return hands; }
     boolean isTalking() { return talk != null; }
@@ -75,6 +76,7 @@ public final class IsharaService extends AccessibilityService {
     /** Waits until the screen has been still for a moment, or the time is up. */
     void settle(int most) {
         long start = SystemClock.uptimeMillis();
+        if (hands.player.playing()) most = Math.min(most, 750);         // a video never stands still
         Hands.nap(100);
         // First wait for the app to react at all. A busy phone can take a while, and the old screen would mislead.
         while (lastChange < start - 120 && SystemClock.uptimeMillis() - start < Math.min(most, 1100)) Hands.nap(30);
@@ -209,7 +211,7 @@ public final class IsharaService extends AccessibilityService {
                 Log.i("Ishara", "did " + c.name + " ms=" + (SystemClock.elapsedRealtime() - asked) + " " + d.result.replace('\n', ' '));
                 if (!mine()) return;
                 eyes.wake(true);
-                line.answer(c, d.result, d.screen == null ? "" : d.screen.text());
+                line.answer(c, d.result, d.screen == null ? "" : hands.player.note(d.screen) + d.screen.text());
             });
         }
         @Override public void reconnecting() { if (mine()) overlay.caption("Reconnecting…", true); }

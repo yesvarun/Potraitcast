@@ -26,13 +26,15 @@ final class Mouth {
     private final long[] loudAt = new long[32];
     private int piece;
     private volatile boolean hold;
+    private volatile long lostAt;                          // a video that starts takes the sound over completely
 
     Mouth(Context c) {
         am = c.getSystemService(AudioManager.class);
         AudioAttributes a = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
         // Songs and videos get quieter while Ishara speaks, and come back after.
-        focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(a).build();
+        focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(a)
+                .setOnAudioFocusChangeListener(c -> { if (c < 0) lostAt = SystemClock.elapsedRealtime(); }).build();
         int min = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
         track = new AudioTrack.Builder().setAudioAttributes(a)
                 .setAudioFormat(new AudioFormat.Builder().setSampleRate(RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT)
@@ -81,7 +83,11 @@ final class Mouth {
         boolean ducked = false;
         try {
             while (on) {
-                byte[] b = queue.poll(400, TimeUnit.MILLISECONDS);
+                byte[] b = queue.poll(300, TimeUnit.MILLISECONDS);
+                if (lostAt > 0 && SystemClock.elapsedRealtime() - lostAt > 500) {
+                    lostAt = 0;
+                    if (hold || ducked) { am.requestAudioFocus(focus); ducked = true; Log.i("Ishara", "sound turned low again"); }
+                }
                 if (b == null) {
                     if (hold && !ducked) { am.requestAudioFocus(focus); ducked = true; }
                     if (ducked && !hold && !isTalking()) { am.abandonAudioFocusRequest(focus); ducked = false; }

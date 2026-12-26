@@ -62,6 +62,15 @@ class Talk:
             await asyncio.sleep(0.3); await self.send({'serverContent': {'interrupted': True}})                     # the owner says something else
             r = [(await j)[0] for j in jobs]; r2, s2 = await self.call('tap', target='Next page')
             return sum('owner spoke' in x for x in r) == 2 and r2.startswith('Tapped')
+        if t == 'player':
+            await self.call('open_app', name='Ishara Test Player'); await asyncio.sleep(1.5); bad = []
+            for want, a in (('forward 30', dict(action='forward', seconds=30)), ('Moved to 3:', dict(action='seek_to', seconds=180)), ('Paused', dict(action='pause')),
+                            ('back 10', dict(action='back')), ('Playing', dict(action='play')), ('Full screen now', dict(action='fullscreen'))):
+                r, s = await self.call('video', **a)
+                if want not in r: bad.append(r)
+            await asyncio.sleep(2); return True if not bad else ' / '.join(bad)
+        if t == 'exitfull': r, s = await self.call('video', action='exit_fullscreen'); return 'Left' in r
+        if t == 'ytlist': r, s = await self.call('play_youtube', query='Satinder Sartaaj live', choose=True); return '2. ' in r
         if t == 'goaway': await self.send({'goAway': {'timeLeft': '10s'}}); return True
         if t == 'drop': asyncio.get_event_loop().call_later(0.5, self.ws.transport.abort); return True
         return False
