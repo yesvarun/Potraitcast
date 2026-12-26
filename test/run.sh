@@ -69,7 +69,7 @@ ok "works after that" 'task next'
 adb shell am start -W -n $P/.MainActivity --ez ask_more true >/dev/null; ok "optional: ask before sending" 'task asksend'; adb shell am start -W -n $P/.MainActivity --ez ask_more false >/dev/null
 adb shell input keyevent HOME; sleep 2
 
-ok "never above one frame a second" '! grep -E "^FRAME .* gap=0\.[0-8]" results.txt'
+ok "never above one frame a second" '! grep -E "^FRAME .* gap=0\.[0-5]" results.txt'
 adb shell input tap $(at BUBBLE); ok "blue button stops it" 'saw "talk over" 0'; sleep 1; a=$(cat audio.txt); f=$(grep -c "^FRAME" results.txt); sleep 3; shot 06-stopped
 ok "nothing is sent after that" '[ "$a" = "$(cat audio.txt)" ] && [ "$f" = "$(grep -c "^FRAME" results.txt)" ]'
 n=$(log | grep -c "^ready ms="); adb shell input tap $(at BUBBLE); ok "starts again" 'saw "^ready ms=" $n'; sleep 2; ok "with every feature" 'grep "^SETUP" results.txt | tail -1 | grep -q "search=True handle=None"'

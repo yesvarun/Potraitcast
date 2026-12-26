@@ -11,7 +11,7 @@ def tone(sec): return b''.join(struct.pack('<h', int(6000 * math.sin(i * 0.12)))
 class Talk:
     def __init__(self, ws): self.ws, self.wait, self.n = ws, {}, 0
     async def send(self, o): await self.ws.send(json.dumps(o).encode())          # Google sends binary frames
-    async def call(self, name, **args):
+    async def call(self, name, /, **args):
         self.n += 1; i = 'c%d-%d' % (S['conn'], self.n)
         f = asyncio.get_event_loop().create_future(); self.wait[i] = f
         t = time.time(); await self.send({'toolCall': {'functionCalls': [{'id': i, 'name': name, 'args': args}]}})
