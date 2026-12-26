@@ -48,7 +48,7 @@ jobs:
       - if: always()
         run: |
           which ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null)
-          echo REQUESTS; head -c 40000 results.txt; echo; echo SCREENS; head -c 6000 screens.txt; echo; tail -30 mock.txt; grep -A25 "FATAL EXCEPTION" log.txt | head -60; grep -E " (Ishara|AndroidRuntime) *:" log.txt | tail -40
+          echo REQUESTS; head -c 40000 results.txt; echo; echo SCREENS; head -c 3000 screens.txt; echo; echo YOUTUBE; grep -A60 -e "--- play_youtube" screens.txt | head -70; tail -30 mock.txt; grep -A25 "FATAL EXCEPTION" log.txt | head -60; grep -E " (Ishara|AndroidRuntime) *:" log.txt | tail -40
           for f in *.png frame*.jpg; do echo "IMG $f"; ffmpeg -v error -i "$f" -vf scale=-2:1000 -q:v 5 -f mjpeg - | base64 -w 0 | fold -w 4000 | sed "s/^/B64:$f:/"; echo; done
   release:
     needs: test

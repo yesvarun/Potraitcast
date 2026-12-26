@@ -18,9 +18,11 @@ adb reverse tcp:8080 tcp:8080
 adb shell settings put system screen_off_timeout 1800000
 adb logcat -G 16M; adb logcat -c
 adb install -g debug.apk
-adb shell settings put secure enabled_accessibility_services $P/$P.IsharaService
-adb shell settings put secure accessibility_enabled 1
-sleep 4
+turn_on() { for k in 1 2 3 4 5 6; do       # a phone that is still starting up can ignore this
+  adb shell settings delete secure enabled_accessibility_services >/dev/null; sleep 1
+  adb shell settings put secure enabled_accessibility_services $P/$P.IsharaService; adb shell settings put secure accessibility_enabled 1
+  saw "service on" 0 20 && return; done; }
+turn_on
 ok "service starts" 'saw "service on" 0 60'
 adb shell am start -W -n $P/.MainActivity --es url http://127.0.0.1:8080 --es key test >/dev/null; sleep 3; shot 01-ready
 adb shell input keyevent HOME; sleep 3; shot 02-resting
@@ -64,6 +66,7 @@ adb shell input keyevent HOME; sleep 1
 
 ok "owner can cut in" 'task barge'
 # depends on the emulator's YouTube and internet, so it only informs
+adb shell pm grant com.google.android.youtube android.permission.POST_NOTIFICATIONS; adb shell monkey -p com.google.android.youtube 1 >/dev/null 2>&1; sleep 12; adb shell input keyevent HOME; sleep 1
 task yt && echo "INFO youtube plays" || echo "INFO youtube did not play"; sleep 1; shot 08-youtube; adb shell input keyevent HOME; sleep 1
 
 n=$(log | grep -c "again=true"); task goaway; ok "moves to a new line in time" 'saw "again=true" $n 30 && grep "^SETUP" results.txt | tail -1 | grep -q "handle=h"'
@@ -81,7 +84,7 @@ ok "no crash" '! log | grep -q "FATAL EXCEPTION"'
 log | grep -E "^(ready|did|result)" | cut -c1-150
 
 adb shell pm clear $P >/dev/null; adb install -r -g release.apk; adb logcat -c
-adb shell settings put secure enabled_accessibility_services $P/$P.IsharaService; adb shell settings put secure accessibility_enabled 1
+turn_on
 adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 5; shot 07-release
 ok "release build starts" 'log | grep -q "service on" && ! log | grep -q "FATAL EXCEPTION"'
 ok "test page is not in the release" 'unzip -p debug.apk AndroidManifest.xml | tr -d "\0" | grep -q TestActivity && ! unzip -p release.apk AndroidManifest.xml | tr -d "\0" | grep -q TestActivity'
