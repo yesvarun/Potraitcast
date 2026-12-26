@@ -223,6 +223,7 @@ public final class IsharaService extends AccessibilityService implements Agent.P
             return "No app has that name. Installed apps: " + Screen.cut(String.join(", ", names), 2500);
         }
         String pkg = best.activityInfo.packageName, label = best.loadLabel(pm).toString();
+        if (best.activityInfo.name.equals(MainActivity.class.getName())) return "Not allowed: the owner changes Ishara's settings.";
         if (store.isPrivate(pkg, label)) return "Not allowed: " + label + " is a private app. The owner must open it.";
         Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 .setClassName(pkg, best.activityInfo.name)

@@ -69,7 +69,12 @@ final class Agent {
         int empty = 0;
         for (int step = 0; step < MAX_STEPS; step++) {
             check();
-            JSONObject content = ai.step(history);
+            JSONObject content;
+            try { content = ai.step(history); }
+            catch (Gemini.Problem p) {
+                if (p.code != 400 || !unpackPicture(history)) throw p;
+                content = ai.step(history);
+            }
             check();
             JSONArray parts = content.optJSONArray("parts");
             JSONArray answers = new JSONArray();
@@ -116,6 +121,17 @@ final class Agent {
         return new Result("This took too many steps, so I stopped.", false);
     }
 
+    /** Some models want the screenshot beside the function result, not inside it. */
+    private static boolean unpackPicture(JSONArray history) throws JSONException {
+        JSONArray parts = history.getJSONObject(history.length() - 1).getJSONArray("parts");
+        JSONObject f = parts.getJSONObject(0).optJSONObject("functionResponse");
+        JSONArray inner = f == null ? null : f.optJSONArray("parts");
+        if (inner == null) return false;
+        f.remove("parts");
+        parts.put(inner.getJSONObject(0));
+        return true;
+    }
+
     private static String describe(Screen s) {
         return s.privateApp == null ? s.text : "(Hidden: a private app is open. Use open_app or another direct function.)";
     }
@@ -126,7 +142,8 @@ final class Agent {
             JSONObject turn = history.getJSONObject(i);
             if (!"user".equals(turn.optString("role"))) continue;
             JSONArray parts = turn.getJSONArray("parts");
-            for (int j = 0; j < parts.length(); j++) {
+            for (int j = parts.length() - 1; j >= 0; j--) {
+                if (parts.getJSONObject(j).has("inlineData")) { parts.remove(j); continue; }
                 JSONObject f = parts.getJSONObject(j).optJSONObject("functionResponse");
                 if (f == null) continue;
                 f.remove("parts");

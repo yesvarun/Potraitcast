@@ -56,6 +56,9 @@ clock=$(adb shell pm list packages | grep -oE 'com\.(google\.)?android\.deskcloc
 adb shell am start -W -n $P/.MainActivity --es private $clock >/dev/null; sleep 1
 n=$(count); task private; r=$(result $n); echo "$r"; ok "private app refused" '[[ "$r" == *"private app"* ]]'
 
+n=$(count); task own; r=$(result $n); echo "$r"; ok "cannot open its own settings" '[[ "$r" == *"Not allowed"* ]]'
+n=$(count); task hidden; r=$(result $n); echo "$r"; ok "own settings are never read" '[[ "$r" == *hidden=True* ]] && ! grep -q "Private apps" requests.txt'
+
 n=$(count); task slow; sleep 4; shot 07-working; adb shell input tap $(at STOP); r=$(result $n 5); echo "$r"; ok "Stop works at once" '[[ "$r" == *Stopped* ]]'
 
 adb shell input keyevent HOME; sleep 7; shot 08-bubble
@@ -67,6 +70,6 @@ adb shell pm clear $P >/dev/null; adb install -r release.apk; adb logcat -c
 adb shell am start -W -n $P/.MainActivity --es url http://127.0.0.1:8080 >/dev/null
 adb shell settings put secure enabled_accessibility_services $P/$P.IsharaService; adb shell settings put secure accessibility_enabled 1; sleep 5
 ok "release build starts" 'log | grep -q "service on" && ! log | grep -q "FATAL EXCEPTION"'
-ok "test page is not in the release" '! adb shell pm dump $P | grep -q TestActivity'
+ok "test page is not in the release" 'unzip -p debug.apk AndroidManifest.xml | tr -d "\\0" | grep -q TestActivity && ! unzip -p release.apk AndroidManifest.xml | tr -d "\\0" | grep -q TestActivity'
 adb logcat -d > log.txt
 echo "FAILURES=$fail"; exit $fail

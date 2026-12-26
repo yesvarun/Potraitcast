@@ -51,14 +51,16 @@ final class Screen {
             // The status and navigation bars are always there. The notification panel is active when open.
             if (pkg.equals("com.android.systemui") && !w.isActive() && !w.isFocused()) continue;
             if (Guard.isSystemGate(pkg)) { sc.systemGate = true; sc.privateApp = label(s, pkg); return sc; }
-            if (!pkg.equals(me) && store.isPrivate(pkg, label(s, pkg))) { sc.privateApp = label(s, pkg); return sc; }
+            // Ishara's own settings are off limits too, or a task could switch the private list off.
+            boolean own = pkg.equals(me) && !(BuildConfig.DEBUG && "Ishara Test Page".contentEquals(str(w.getTitle())));
+            if (own || store.isPrivate(pkg, label(s, pkg))) { sc.privateApp = label(s, pkg); return sc; }
             roots.add(r);
         }
         if (roots.isEmpty()) {
             AccessibilityNodeInfo r = s.getRootInActiveWindow();
             if (r != null && r.getPackageName() != null) {
                 String pkg = r.getPackageName().toString();
-                if (Guard.isSystemGate(pkg) || store.isPrivate(pkg, label(s, pkg))) {
+                if (Guard.isSystemGate(pkg) || pkg.equals(me) || store.isPrivate(pkg, label(s, pkg))) {
                     sc.systemGate = Guard.isSystemGate(pkg);
                     sc.privateApp = label(s, pkg);
                     return sc;

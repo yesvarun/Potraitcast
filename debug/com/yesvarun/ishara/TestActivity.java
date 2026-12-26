@@ -28,6 +28,7 @@ public final class TestActivity extends Activity {
         Button next = new Button(this), send = new Button(this);
         next.setText("Next page");
         send.setText("Send");
+        next.setAllCaps(false); send.setAllCaps(false);
         next.setOnClickListener(v -> { t.setText("Second page"); Log.i("IsharaTest", "NEXT"); });
         send.setOnClickListener(v -> Log.i("IsharaTest", "SENT " + msg.getText()));
         l.addView(t); l.addView(msg); l.addView(pin); l.addView(next); l.addView(send);
