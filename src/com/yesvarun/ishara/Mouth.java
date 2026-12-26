@@ -22,6 +22,10 @@ final class Mouth {
     private volatile boolean on = true;
     private volatile long talkingUntil;
     private volatile int round;
+    private final double[] loud = new double[32];           // loudness of recent 40 ms pieces
+    private final long[] loudAt = new long[32];
+    private int piece;
+    private volatile boolean hold;
 
     Mouth(Context c) {
         am = c.getSystemService(AudioManager.class);
@@ -43,8 +47,30 @@ final class Mouth {
     void hush() {
         round++;
         queue.clear();
-        try { track.pause(); track.flush(); } catch (IllegalStateException ignored) {}
+        try { track.pause(); track.flush(); track.setVolume(1f); } catch (IllegalStateException ignored) {}
         talkingUntil = 0;
+    }
+
+    /** Keep songs and videos low for the whole conversation, so the owner is always heard. */
+    void holdOthersDown(boolean on) { hold = on; }
+
+    /** The owner began to speak: go soft at once, before the server has even noticed. */
+    void soft(boolean on) { try { track.setVolume(on ? 0.2f : 1f); } catch (IllegalStateException ignored) {} }
+
+    /** The loudest Ishara has been in the last half second, as it reaches the speaker. */
+    synchronized double loudness() {
+        long now = SystemClock.elapsedRealtime();
+        double top = 0;
+        for (int i = 0; i < loud.length; i++) if (now - loudAt[i] < 700) top = Math.max(top, loud[i]);
+        return top;
+    }
+
+    private synchronized void played(byte[] b, int from, int n) {
+        double sum = 0;
+        for (int i = from; i + 1 < from + n; i += 2) { double v = (short) ((b[i] & 0xFF) | b[i + 1] << 8); sum += v * v; }
+        loud[piece] = Math.sqrt(sum / Math.max(1, n / 2));
+        loudAt[piece] = SystemClock.elapsedRealtime();
+        piece = (piece + 1) % loud.length;
     }
 
     boolean isTalking() { return !queue.isEmpty() || SystemClock.elapsedRealtime() < talkingUntil + 250; }
@@ -57,7 +83,8 @@ final class Mouth {
             while (on) {
                 byte[] b = queue.poll(400, TimeUnit.MILLISECONDS);
                 if (b == null) {
-                    if (ducked && !isTalking()) { am.abandonAudioFocusRequest(focus); ducked = false; }
+                    if (hold && !ducked) { am.requestAudioFocus(focus); ducked = true; }
+                    if (ducked && !hold && !isTalking()) { am.abandonAudioFocusRequest(focus); ducked = false; }
                     continue;
                 }
                 if (!ducked) { am.requestAudioFocus(focus); ducked = true; }
@@ -67,6 +94,7 @@ final class Mouth {
                     int n = Math.min(1920, b.length - i);
                     long tail = SystemClock.elapsedRealtime() + track.getBufferSizeInFrames() * 1000L / RATE;
                     talkingUntil = Math.max(talkingUntil, tail);
+                    played(b, i, n);
                     if (track.write(b, i, n) < 0) break;
                 }
             }

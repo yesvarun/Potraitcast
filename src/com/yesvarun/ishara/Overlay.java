@@ -66,14 +66,17 @@ final class Overlay {
         bubble.setOnTouchListener(new Drag());
         if (BuildConfig.DEBUG) where("BUBBLE", bubble);
 
-        caption = text(16, INK, 3);
-        caption.setPadding(px(18), px(11), px(18), px(11));
-        caption.setBackground(plate(18));
+        caption = text(12, INK, 1);
+        caption.setSingleLine(true);
+        caption.setPadding(px(12), 0, px(12), 0);
+        caption.setBackgroundColor(0x73101628);
+        caption.setShadowLayer(px(2), 0, 0, 0xFF000000);
         caption.setGravity(Gravity.CENTER);
-        captionAt = params(-2, -2);
-        captionAt.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;      // taps go through to the app
-        captionAt.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        captionAt.y = px(44);
+        captionAt = params(-1, px(24));
+        captionAt.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
+        captionAt.setFitInsetsTypes(0);                                        // the very bottom edge, below the app
+        captionAt.gravity = Gravity.BOTTOM;
+        if (BuildConfig.DEBUG) where("CAPTION", caption);
     }
 
     private static void where(String name, View v) {
@@ -256,20 +259,22 @@ final class Overlay {
     void caption(String t, boolean owner) {
         main.post(() -> {
             if (!isLive || t.isEmpty()) { if (t.isEmpty()) dropCaption(); return; }
-            if (!store.captions() && !t.endsWith("…")) return;
-            show(t, owner ? SOFT : INK, 4500);
+            if (!store.captions()) return;
+            show(t, owner ? MARIGOLD : INK, 5000);
         });
     }
 
     /** A message outside a conversation, such as a problem. */
-    void notice(String t) { main.post(() -> show(t, MARIGOLD, 7000)); }
+    void notice(String t) { main.post(() -> { show(t, MARIGOLD, 9000); android.widget.Toast.makeText(s, t, android.widget.Toast.LENGTH_LONG).show(); }); }
 
     private void show(String t, int color, int ms) {
         main.removeCallbacks(hideCaption);
-        caption.setMaxWidth(Math.min(screen().width() - px(28), px(520)));
+        int bar = wm.getMaximumWindowMetrics().getWindowInsets()
+                .getInsetsIgnoringVisibility(android.view.WindowInsets.Type.navigationBars()).bottom;
+        captionAt.height = Math.max(px(20), Math.min(bar, px(48)));
         caption.setText(t);
         caption.setTextColor(color);
-        if (!captionShown) { wm.addView(caption, captionAt); captionShown = true; }
+        if (!captionShown) { wm.addView(caption, captionAt); captionShown = true; } else wm.updateViewLayout(caption, captionAt);
         main.postDelayed(hideCaption, ms);
     }
 
@@ -294,7 +299,7 @@ final class Overlay {
         // On the other half of the screen from the blue button, so stopping is always possible.
         boolean top = bubbleShown && bubbleAt.y > screen().height() * 45 / 100;
         cardAt.gravity = (top ? Gravity.TOP : Gravity.BOTTOM) | Gravity.CENTER_HORIZONTAL;
-        cardAt.y = px(top ? 128 : 64);
+        cardAt.y = px(top ? 72 : 64);
     }
 
     void ask(String question, Consumer<Boolean> then) {

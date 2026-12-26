@@ -120,12 +120,16 @@ public final class IsharaService extends AccessibilityService {
         final String first;
         private final StringBuilder heard = new StringBuilder(), spoken = new StringBuilder();
         private boolean newTurn = true;
+        private volatile int plan;              // goes up when the owner speaks, so older steps are not carried out
+        private String lastSpoken = "";
 
         Talk(String f) { first = f; }
 
         void begin() {
             overlay.live(true);
             overlay.caption("Connecting…", true);
+            mouth.holdOthersDown(store.quietOthers());
+            ears.ease = store.ease();
             ears.start();                       // words spoken while connecting are kept and sent
             line.connect();
             eyes.start();
@@ -146,32 +150,51 @@ public final class IsharaService extends AccessibilityService {
         @Override public void ready(boolean again) {
             if (!mine()) return;
             Log.i("Ishara", "ready ms=" + (SystemClock.elapsedRealtime() - began) + " again=" + again);
-            if (!again) overlay.caption("Listening. Speak any time.", true);
+            if (!again) overlay.caption("Ishara " + BuildConfig.VERSION_NAME + " is listening. Speak any time.", true);
             else { overlay.caption("", true); eyes.again(); }
         }
         @Override public void audio(byte[] pcm) { if (mine()) mouth.say(pcm); }
-        @Override public void interrupted() { mouth.hush(); newTurn = true; }
+        /** The owner spoke over Ishara, or gave a new instruction in the middle of a job. */
+        @Override public void interrupted() {
+            plan++;
+            mouth.hush();
+            newTurn = true;
+            Log.i("Ishara", "steered");
+        }
         @Override public void turnDone() { newTurn = true; }
         @Override public void heard(String w) {
             if (!mine()) return;
             if (spoken.length() > 0) { heard.setLength(0); spoken.setLength(0); }
             heard.append(w);
             eyes.wake(false);
+            // Heard its own voice from the speaker: be stricter from now on.
+            if (heard.length() > 14 && !lastSpoken.isEmpty() && echoes(heard.toString(), lastSpoken) && ears.ease < 2.2) {
+                ears.ease *= 1.35;
+                lastSpoken = "";
+                Log.i("Ishara", "heard itself, ease=" + ears.ease);
+            }
             overlay.caption(heard.toString().trim(), true);
         }
         @Override public void spoken(String w) {
             if (!mine()) return;
             if (newTurn) { spoken.setLength(0); newTurn = false; }
             spoken.append(w);
+            lastSpoken = spoken.toString();
             eyes.wake(false);
             overlay.caption(spoken.toString().trim(), false);
         }
         @Override public void tool(LiveSession.Call c) {
             if (!mine()) return;
             long asked = SystemClock.elapsedRealtime();
+            int then = plan;
             eyes.wake(false);
             worker.execute(() -> {
                 if (!mine() || c.cancelled) { Log.i("Ishara", "skipped " + c.name); return; }
+                if (then != plan) {
+                    Log.i("Ishara", "held back " + c.name);
+                    line.answer(c, "Not done, because the owner spoke first. Follow what they just said. If it does not change the plan, carry on.", "");
+                    return;
+                }
                 Hands.Done d;
                 try { d = hands.run(c.name, c.args); }
                 catch (RuntimeException e) { Log.e("Ishara", "action " + c.name, e); d = new Hands.Done("That did not work. The phone reported an error.", null); }
@@ -193,6 +216,22 @@ public final class IsharaService extends AccessibilityService {
             wasVoice = voice;
         }
         @Override public void broken() { main.post(() -> { if (mine()) stop("Another app is using the microphone, or it is not allowed."); }); }
+    }
+
+    private static boolean echoes(String heard, String said) {
+        String[] w = Screen.squash(heard).split(" ");
+        String s = " " + Screen.squash(said) + " ";
+        int hit = 0;
+        for (String x : w) if (s.contains(" " + x + " ")) hit++;
+        return w.length >= 3 && hit >= w.length * 0.7;
+    }
+
+    /** One line for the app: is it on, and is it listening. */
+    String state() {
+        Talk t = talk;
+        if (t == null) return "On. Not listening.";
+        long m = (SystemClock.elapsedRealtime() - t.began) / 60000;
+        return t.line.isReady() ? "Listening now" + (m > 0 ? ", for " + m + " min" : "") + "." : "Connecting to Gemini…";
     }
 
     /** The instructions, plus what is true right now. */

@@ -31,7 +31,7 @@ adb shell input tap $(at BUBBLE); sleep 1
 ok "blue button starts it" 'saw "^ready ms=" 0'
 ok "falls back when extras are refused" 'grep -q "SETUP 2 key=test search=False" results.txt'
 ok "microphone is open" 'saw "listening silenced=false" 0'
-has "^FRAME" 0; sleep 2; shot 03-live; a=$(cat audio.txt); sleep 3; b=$(cat audio.txt); echo "audio pieces in 3 s: $((b-a))"
+has "^FRAME" 0; sleep 1; shot 03-live; a=$(cat audio.txt); sleep 3; b=$(cat audio.txt); echo "audio pieces in 3 s: $((b-a))"
 ok "voice streams all the time" '[ $((b-a)) -gt 60 ]'
 ok "screen video arrives" 'grep -q "^FRAME" results.txt'
 
@@ -75,6 +75,10 @@ ok "works after that" 'task next'
 adb shell am start -W -n $P/.MainActivity --ez ask_more true >/dev/null; ok "optional: ask before sending" 'task asksend'; adb shell am start -W -n $P/.MainActivity --ez ask_more false >/dev/null
 adb shell input keyevent HOME; sleep 2
 
+ok "new instruction holds back old steps" 'task steer && [ "$(log | grep -c "^held back")" -ge 2 ]'
+adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 2; shot 09-running; adb shell input keyevent HOME; sleep 1
+c=$(at CAPTION); echo "caption at $c of $(adb shell wm size | tail -1)"
+ok "words are on the bottom edge" '[ "$(echo $c | cut -d" " -f2)" -gt 2310 ]'
 ok "never above one frame a second" '! grep -E "^FRAME .* gap=0\.[0-5]" results.txt'
 adb shell input tap $(at BUBBLE); ok "blue button stops it" 'saw "talk over" 0'; sleep 1; a=$(cat audio.txt); f=$(grep -c "^FRAME" results.txt); sleep 3; shot 06-stopped
 ok "nothing is sent after that" '[ "$a" = "$(cat audio.txt)" ] && [ "$f" = "$(grep -c "^FRAME" results.txt)" ]'

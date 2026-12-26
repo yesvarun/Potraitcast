@@ -83,6 +83,14 @@ final class Store {
     boolean video() { return p.getBoolean("video", true); }
     void video(boolean b) { p.edit().putBoolean("video", b).apply(); }
 
+    /** How easily the owner can talk over Ishara: 0 easy, 1 normal, 2 hard. */
+    int cutIn() { return p.getInt("cut_in", 1); }
+    void cutIn(int v) { p.edit().putInt("cut_in", v).apply(); }
+    double ease() { return new double[]{0.68, 0.85, 1.15}[Math.max(0, Math.min(2, cutIn()))]; }
+
+    boolean quietOthers() { return p.getBoolean("quiet_others", true); }
+    void quietOthers(boolean b) { p.edit().putBoolean("quiet_others", b).apply(); }
+
     boolean captions() { return p.getBoolean("captions", true); }
     void captions(boolean b) { p.edit().putBoolean("captions", b).apply(); }
 

@@ -91,7 +91,7 @@ final class LiveSession {
         try {
             boolean deep = store.deep();
             JSONArray tools = new JSONArray(Prompt.TOOLS);
-            for (int i = 0; i < tools.length(); i++) tools.getJSONObject(i).put("behavior", deep ? "NON_BLOCKING" : "BLOCKING");
+            for (int i = 0; i < tools.length(); i++) tools.getJSONObject(i).put("behavior", "NON_BLOCKING");   // it can hear and talk while it works
             JSONObject gen = new JSONObject().put("responseModalities", new JSONArray().put("AUDIO"));
             if (deep) gen.put("thinkingConfig", new JSONObject().put("thinkingLevel", "LOW"));
             JSONArray toolList = new JSONArray().put(new JSONObject().put("functionDeclarations", tools));
@@ -106,7 +106,7 @@ final class LiveSession {
                 // A small memory window keeps long sessions quick and cheap.
                 squeeze.put("triggerTokens", 40000).getJSONObject("slidingWindow").put("targetTokens", 16000);
                 s.put("realtimeInputConfig", new JSONObject().put("automaticActivityDetection",
-                        new JSONObject().put("prefixPaddingMs", 200).put("silenceDurationMs", 500)));
+                        new JSONObject().put("prefixPaddingMs", 160).put("silenceDurationMs", 420)));
             }
             s.put("generationConfig", gen).put("tools", toolList).put("contextWindowCompression", squeeze);
             return new JSONObject().put("setup", s).toString();
@@ -208,14 +208,15 @@ final class LiveSession {
             else if (refused && handle != null) handle = null;          // the old conversation has expired
             else if (refused && plain == 0) plain = 1;                  // try again without the optional extras
             else if (refused) giveUp = true;
-            else if (++tries > 6) giveUp = true;
-            else wait = tries == 1 ? 150 : 500L << Math.min(4, tries - 2);
+            else { tries++; wait = tries == 1 ? 150 : 500L << Math.min(4, tries - 2); }     // only the owner ends it
             if (giveUp) closed = true;
         }
         if (giveUp) { out.ended(code == 0 ? "I lost the internet connection." : Gemini.explain(code, why)); return; }
         out.reconnecting();
         main.postDelayed(() -> { synchronized (this) { if (me == line) connect(); } }, wait);
     }
+
+    synchronized boolean isReady() { return ready && !closed; }
 
     // ---- sending ---------------------------------------------------------------------------
 
@@ -247,8 +248,9 @@ final class LiveSession {
         try {
             JSONObject r = new JSONObject().put("result", result);
             if (!screen.isEmpty()) r.put("screen", screen);
-            String s = new JSONObject().put("toolResponse", new JSONObject().put("functionResponses", new JSONArray().put(
-                    new JSONObject().put("id", call.id).put("name", call.name).put("response", r)))).toString();
+            JSONObject answer = new JSONObject().put("id", call.id).put("name", call.name).put("response", r);
+            if (!store.deep()) answer.put("scheduling", "WHEN_IDLE");       // carry on as soon as the sentence is out
+            String s = new JSONObject().put("toolResponse", new JSONObject().put("functionResponses", new JSONArray().put(answer))).toString();
             int me;
             synchronized (this) {
                 open.remove(call);

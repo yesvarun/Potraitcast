@@ -27,6 +27,8 @@ final class Ears {
     private final Listener out;
     private final Thread thread = new Thread(this::run, "ears");
     private volatile boolean on = true;
+    /** 1 is normal; smaller hears quieter voices over other sound. */
+    volatile double ease = 0.85;
 
     Ears(Context c, Mouth m, Listener l) { am = c.getSystemService(AudioManager.class); mouth = m; out = l; }
     void start() { thread.start(); }
@@ -98,9 +100,11 @@ final class Ears {
                 out.sound(silence);                             // a phone call is nobody's business
                 continue;
             }
-            boolean phoneIsLoud = mouth.isTalking() || am.isMusicActive();
-            gate.push(b, rms, phoneIsLoud, out::sound);
-            boolean voice = phoneIsLoud ? gate.isOpen() : rms > 500;
+            double own = mouth.loudness();
+            boolean other = own < 60 && am.isMusicActive(), before = gate.isOpen();
+            gate.push(b, rms, own, other, ease, out::sound);
+            if (gate.isOpen() != before) { Log.i("Ishara", (before ? "voice ends" : "voice over sound")); mouth.soft(gate.isOpen()); }
+            boolean voice = own >= 60 || other ? gate.isOpen() : rms > 500;
             if (count % 3 == 0) out.level((float) Math.min(1, rms / 5000), voice);
         }
     }

@@ -36,6 +36,18 @@ public final class MainActivity extends Activity {
     private Store store;
     private LinearLayout page;
     private int ink, soft, accent;
+    private TextView state;
+    private final Runnable tick = this::showState;
+
+    /** Up and running, or not: refreshed every second while this page is open. */
+    private void showState() {
+        IsharaService s = IsharaService.live;
+        String t = s == null ? "Off. Finish the set up below." : s.state();
+        state.setText("●  " + t);
+        state.setTextColor(s == null ? soft : getColor(R.color.good));
+        state.removeCallbacks(tick);
+        state.postDelayed(tick, 1000);
+    }
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -55,6 +67,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); debugHooks(i); }
     @Override protected void onResume() { super.onResume(); build(); }
+    @Override protected void onPause() { state.removeCallbacks(tick); super.onPause(); }
     @Override public void onRequestPermissionsResult(int c, String[] p, int[] r) { build(); }
 
     /** Lets the automatic tests set a key and a mock server. Compiled out of the release build. */
@@ -79,7 +92,10 @@ public final class MainActivity extends Activity {
         page.removeAllViews();
         TextView name = text("Ishara", 32, ink, true);
         page.addView(name);
-        page.addView(text("Talk to your phone, and it does the work. Punjabi, Hindi or English.", 16, soft, false), below(4));
+        page.addView(text("Version " + BuildConfig.VERSION_NAME + " (build " + BuildConfig.VERSION_CODE + ")", 16, accent, true), below(2));
+        state = text("", 16, soft, false);
+        page.addView(state, below(2));
+        showState();
 
         boolean ready = hasKey() && hasMic() && isOn();
         if (!ready) {
@@ -91,7 +107,7 @@ public final class MainActivity extends Activity {
         } else {
             LinearLayout c = card();
             c.addView(text("Ready", 19, getColor(R.color.good), true));
-            c.addView(text("Tap the blue button once and keep talking. Tap it again to stop. Hold it to come back here, or drag it where you like.", 15, soft, false), below(4));
+            c.addView(text("Tap the blue button once. From then on it hears you all the time, also while it works, so just say what to change. Tap it again to stop. Hold it to come back here.", 15, soft, false), below(4));
             EditText in = field("Or type a task here", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
             in.setImeOptions(EditorInfo.IME_ACTION_GO);
             c.addView(in, height(14, 52));
@@ -124,7 +140,11 @@ public final class MainActivity extends Activity {
         set.addView(text("Better at long jobs, a little slower to act.", 14, soft, false));
         toggle(set, "Also ask before sending or deleting", store.askMore(), store::askMore);
         set.addView(text("Paying and buying always need your Yes.", 14, soft, false));
-        toggle(set, "Captions", store.captions(), store::captions);
+        row(set, "Talking over Ishara", new String[]{"Easy", "Normal", "Hard"}[store.cutIn()], v -> new AlertDialog.Builder(this)
+                .setTitle("Talking over Ishara").setSingleChoiceItems(new String[]{"Easy: hears a quiet voice", "Normal", "Hard: if it interrupts itself"},
+                        store.cutIn(), (d, i) -> { store.cutIn(i); d.dismiss(); build(); }).show());
+        toggle(set, "Lower songs and videos while listening", store.quietOthers(), store::quietOthers);
+        toggle(set, "Words along the bottom edge", store.captions(), store::captions);
         toggle(set, "Floating button", store.bubble(), on -> { store.bubble(on); if (isOn()) IsharaService.live.bubbleSetting(); });
         set.addView(text("When off, use the Ishara tile in Quick Settings. It still shows while listening.", 14, soft, false));
         if (hasKey()) row(set, "Change API key", "", v -> keyDialog());

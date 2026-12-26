@@ -9,13 +9,14 @@ def log(s): open('results.txt', 'a').write(s + '\n')
 def tone(sec): return b''.join(struct.pack('<h', int(6000 * math.sin(i * 0.12))) for i in range(int(24000 * sec)))
 
 class Talk:
-    def __init__(self, ws): self.ws, self.wait, self.n = ws, {}, 0
+    def __init__(self, ws): self.ws, self.wait, self.n, self.sched = ws, {}, 0, {}
     async def send(self, o): await self.ws.send(json.dumps(o).encode())          # Google sends binary frames
     async def call(self, name, /, **args):
         self.n += 1; i = 'c%d-%d' % (S['conn'], self.n)
         f = asyncio.get_event_loop().create_future(); self.wait[i] = f
         t = time.time(); await self.send({'toolCall': {'functionCalls': [{'id': i, 'name': name, 'args': args}]}})
         r = await asyncio.wait_for(f, 20)
+        assert self.sched.pop(i, None) == 'WHEN_IDLE'
         log('CALL %s %s -> %d ms: %s' % (name, json.dumps(args, ensure_ascii=False), (time.time() - t) * 1000, r['result'].replace('\n', ' ')))
         open('screens.txt', 'a').write('--- %s\n%s\n' % (name, r.get('screen', '')))
         return r['result'], r.get('screen', '')
@@ -54,6 +55,12 @@ class Talk:
             await self.say('A very long answer that the owner cuts short.', 8); await asyncio.sleep(1.5)
             await self.send({'serverContent': {'interrupted': True}}); return True
         if t == 'yt': r, s = await self.call('play_youtube', query='Satinder Sartaaj Udaarian'); await asyncio.sleep(3); return r.startswith('Playing')
+        if t == 'steer':
+            await page()
+            jobs = [asyncio.ensure_future(self.call('scroll', direction='down', times=3)) for _ in range(3)]      # a plan of three steps
+            await asyncio.sleep(0.3); await self.send({'serverContent': {'interrupted': True}})                     # the owner says something else
+            r = [(await j)[0] for j in jobs]; r2, s2 = await self.call('tap', target='Next page')
+            return sum('owner spoke' in x for x in r) == 2 and r2.startswith('Tapped')
         if t == 'goaway': await self.send({'goAway': {'timeLeft': '10s'}}); return True
         if t == 'drop': asyncio.get_event_loop().call_later(0.5, self.ws.transport.abort); return True
         return False
@@ -80,6 +87,7 @@ async def serve(ws, *a):
             o = json.loads(m)
             if 'toolResponse' in o:
                 for r in o['toolResponse']['functionResponses']:
+                    k.sched[r['id']] = r.get('scheduling')
                     f = k.wait.pop(r['id'], None)
                     if f and not f.done(): f.set_result(r['response'])
                 continue
