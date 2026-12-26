@@ -75,7 +75,9 @@ public final class IsharaService extends AccessibilityService {
     /** Waits until the screen has been still for a moment, or the time is up. */
     void settle(int most) {
         long start = SystemClock.uptimeMillis();
-        Hands.nap(160);
+        Hands.nap(100);
+        // First wait for the app to react at all. A busy phone can take a while, and the old screen would mislead.
+        while (lastChange < start - 120 && SystemClock.uptimeMillis() - start < Math.min(most, 1100)) Hands.nap(30);
         while (SystemClock.uptimeMillis() - start < most && SystemClock.uptimeMillis() - lastChange < 160) Hands.nap(40);
     }
 
