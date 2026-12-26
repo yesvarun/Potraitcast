@@ -82,8 +82,21 @@ ok "words are on the bottom edge" '[ "$(echo $c | cut -d" " -f2)" -gt 2310 ]'
 ok "never above one frame a second" '! grep -E "^FRAME .* gap=0\.[0-5]" results.txt'
 adb shell input tap $(at BUBBLE); ok "blue button stops it" 'saw "talk over" 0'; sleep 1; a=$(cat audio.txt); f=$(grep -c "^FRAME" results.txt); sleep 3; shot 06-stopped
 ok "nothing is sent after that" '[ "$a" = "$(cat audio.txt)" ] && [ "$f" = "$(grep -c "^FRAME" results.txt)" ]'
-n=$(log | grep -c "^ready ms="); adb shell input tap $(at BUBBLE); ok "starts again" 'saw "^ready ms=" $n'; sleep 2; ok "with every feature" 'grep "^SETUP" results.txt | tail -1 | grep -q "search=True handle=None"'
+n=$(log | grep -c "^ready ms="); adb shell input tap $(at BUBBLE); ok "starts again" 'saw "^ready ms=" $n'; sleep 2; ok "a free key is never asked for search" '! grep "^SETUP" results.txt | grep -q "search=True"'
 adb shell input tap $(at BUBBLE); sleep 1
+
+# Google's refusals
+start() { n=$(log | grep -c "^ready ms="); adb shell input tap $(at BUBBLE); }
+adb shell am start -W -n $P/.MainActivity --ez paid true >/dev/null; sleep 1; adb shell input keyevent HOME; sleep 1
+start; ok "free key wrongly marked as paid still connects" 'saw "^ready ms=" $n && grep "^SETUP" results.txt | tail -2 | head -1 | grep -q "search=True" && grep "^SETUP" results.txt | tail -1 | grep -q "search=False"'
+adb shell am start -W -n $P/.MainActivity --ez paid false >/dev/null; sleep 1
+n=$(log | grep -c "again=true"); task quota; sleep 4; shot 10-wait; ok "full minute: waits, does not stop" '! saw "again=true" $n 20 && ! log | tail -3 | grep -q "talk over"'
+ok "and carries on by itself" 'saw "again=true" $n 90 && grep "^SETUP" results.txt | tail -1 | grep -q "handle=h"'
+ok "works after the wait" 'task next'
+adb shell input keyevent HOME; sleep 1; adb shell input tap $(at BUBBLE); sleep 2
+touch full4; start; ok "tries another live model" 'saw "^model=gemini-live-1" 0'; adb shell input tap $(at BUBBLE); sleep 2; rm full4
+touch prepay; n=$(log | grep -c "talk over: This key"); start; ok "says when a project has no credit" 'saw "talk over: This key" $n'; sleep 1; shot 11-problem
+adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 2; shot 12-reason; rm prepay
 ok "no crash" '! log | grep -q "FATAL EXCEPTION"'
 log | grep -E "^(ready|did|result)" | cut -c1-150
 

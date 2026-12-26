@@ -304,7 +304,7 @@ final class Hands {
         List<String> names = new ArrayList<>();
         for (ResolveInfo r : launchable(pm)) {
             String l = r.loadLabel(pm).toString();
-            if (!store.isPrivate(r.activityInfo.packageName, l) && !names.contains(l) && names.size() < 180) names.add(l);
+            if (!store.isPrivate(r.activityInfo.packageName, l) && !names.contains(l) && names.size() < 150) names.add(l);
         }
         Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
         return names;

@@ -38,6 +38,8 @@ final class LiveSession {
         void turnDone();
         void tool(Call call);
         void reconnecting();
+        /** Google asked for a pause. The conversation goes on by itself after this many seconds. */
+        void pausing(int seconds);
         void ended(String why);
     }
 
@@ -58,14 +60,21 @@ final class LiveSession {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ArrayDeque<String> waiting = new ArrayDeque<>();
     private final Set<Call> open = new HashSet<>();
+    private final Set<String> tried = new HashSet<>();
 
     private WebSocket ws;
     private int line;                       // counts connections, so late messages from an old one are ignored
     private boolean ready, everReady, closed, moving;
-    private int tries, plain;
-    private String handle;
+    private int tries, plain, full;         // full: how often Google said the limit is reached
+    private String handle, model;
+    private boolean search, answered;
+    private final ArrayDeque<long[]> spent = new ArrayDeque<>();       // {time, tokens} of the last minute
 
-    LiveSession(Store s, String systemText, Listener l) { store = s; system = systemText; out = l; }
+    LiveSession(Store s, String systemText, Listener l) {
+        store = s; system = systemText; out = l;
+        model = s.model();
+        search = s.paid();          // free keys are refused outright, with a misleading "quota" message, if this is asked for
+    }
 
     synchronized void connect() {
         if (closed) return;
@@ -95,19 +104,20 @@ final class LiveSession {
             JSONObject gen = new JSONObject().put("responseModalities", new JSONArray().put("AUDIO"));
             if (deep) gen.put("thinkingConfig", new JSONObject().put("thinkingLevel", "LOW"));
             JSONArray toolList = new JSONArray().put(new JSONObject().put("functionDeclarations", tools));
-            JSONObject s = new JSONObject().put("model", "models/" + store.model())
+            JSONObject s = new JSONObject().put("model", "models/" + model)
                     .put("systemInstruction", new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", system))))
                     .put("inputAudioTranscription", new JSONObject())
                     .put("outputAudioTranscription", new JSONObject())
                     .put("sessionResumption", handle == null ? new JSONObject() : new JSONObject().put("handle", handle));
             JSONObject squeeze = new JSONObject().put("slidingWindow", new JSONObject());
             if (plain == 0) {
-                toolList.put(new JSONObject().put("googleSearch", new JSONObject()));
-                // A small memory window keeps long sessions quick and cheap.
-                squeeze.put("triggerTokens", 40000).getJSONObject("slidingWindow").put("targetTokens", 16000);
+                // Every turn sends the whole memory again. A small one keeps a free key inside its 65,000 tokens a minute.
+                squeeze.put("triggerTokens", store.paid() ? 40000 : 14000).getJSONObject("slidingWindow").put("targetTokens", store.paid() ? 16000 : 6000);
+                if (!store.paid()) gen.put("mediaResolution", "MEDIA_RESOLUTION_LOW");
                 s.put("realtimeInputConfig", new JSONObject().put("automaticActivityDetection",
                         new JSONObject().put("prefixPaddingMs", 160).put("silenceDurationMs", 420)));
             }
+            if (search) toolList.put(new JSONObject().put("googleSearch", new JSONObject()));
             s.put("generationConfig", gen).put("tools", toolList).put("contextWindowCompression", squeeze);
             return new JSONObject().put("setup", s).toString();
         } catch (JSONException e) { throw new IllegalStateException(e); }
@@ -122,9 +132,10 @@ final class LiveSession {
             if (r != null && r.optBoolean("resumable") && !r.optString("newHandle").isEmpty())
                 synchronized (this) { handle = r.optString("newHandle"); }
             JSONObject u = m.optJSONObject("usageMetadata");
+            if (u != null) spend(u.optInt("promptTokenCount") + u.optInt("toolUsePromptTokenCount"));
             if (u != null) store.addUsage(u.optInt("promptTokenCount"), u.optInt("responseTokenCount") + u.optInt("thoughtsTokenCount"));
             JSONObject c = m.optJSONObject("serverContent");
-            if (c != null) content(c);
+            if (c != null) { synchronized (this) { answered = true; full = 0; } content(c); }
             JSONObject t = m.optJSONObject("toolCall");
             JSONArray calls = t == null ? null : t.optJSONArray("functionCalls");
             for (int i = 0; calls != null && i < calls.length(); i++) {
@@ -195,6 +206,7 @@ final class LiveSession {
     private void lost(int me, int code, String why) {
         boolean giveUp = false;
         long wait = 0;
+        int pause = 0;
         synchronized (this) {
             if (closed || me != line) return;
             Log.w("Ishara", "line lost " + code + " " + Screen.cut(why, 200));
@@ -202,20 +214,59 @@ final class LiveSession {
             ready = false;
             String l = why.toLowerCase();
             boolean key = l.contains("api key") || code == 401 || code == 403;
-            boolean quota = code == 429 || l.contains("quota") || l.contains("resource_exhausted");
+            boolean unpaid = l.contains("prepay") || l.contains("credits are depleted") || l.contains("denied access");
+            boolean quota = code == 429 || l.contains("quota") || l.contains("resource_exhausted") || l.contains("rate limit");
             boolean refused = !was && (code == 1007 || code == 1008 || code == 1003 || code == 400 || code == 404);
-            if (key || quota) giveUp = true;
+            if (code != 0 && code != 1000 && code != 1001) store.problem(code + " · " + model + (search ? " · with search" : "") + "\n" + Gemini.words(why));
+            if (key || unpaid) giveUp = true;
+            else if (quota && search) { search = false; handle = null; wait = 400; }            // the usual reason on a free key
+            else if (quota && !answered && nextModel()) wait = 800;
+            else if (quota) {
+                // Really full. Google blocks projects that hammer it, so wait longer each time.
+                model = store.model();
+                pause = Math.min(300, 35 << Math.min(3, full++));
+                wait = pause * 1000L;
+            }
             else if (refused && handle != null) handle = null;          // the old conversation has expired
             else if (refused && plain == 0) plain = 1;                  // try again without the optional extras
+            else if (refused && nextModel()) wait = 500;
             else if (refused) giveUp = true;
-            else { tries++; wait = tries == 1 ? 150 : 500L << Math.min(4, tries - 2); }     // only the owner ends it
+            else { tries++; wait = tries == 1 ? 150 : Math.min(60000, 500L << Math.min(7, tries - 2)); }     // only the owner ends it
             if (giveUp) closed = true;
         }
-        if (giveUp) { out.ended(code == 0 ? "I lost the internet connection." : Gemini.explain(code, why)); return; }
-        out.reconnecting();
+        if (giveUp) { out.ended(Gemini.explain(code, why)); return; }
+        if (pause > 0) out.pausing(pause); else out.reconnecting();
         main.postDelayed(() -> { synchronized (this) { if (me == line) connect(); } }, wait);
     }
 
+    /** Another live model may have room, or be open to this key, when the chosen one is not. */
+    private boolean nextModel() {
+        String[] all = {Store.FREE, Store.BEST, "gemini-3.8-live"};
+        for (String m : all) if (!tried.contains(m) && !m.equals(model)) {
+            tried.add(model);
+            model = m;
+            handle = null;
+            plain = 0;
+            return true;
+        }
+        return false;
+    }
+
+    private synchronized void spend(int tokens) {
+        long now = SystemClock.elapsedRealtime();
+        spent.add(new long[]{now, tokens});
+        while (!spent.isEmpty() && now - spent.peek()[0] > 60000) spent.poll();
+    }
+
+    /** Input tokens of the last minute, which is how Google counts the limit. */
+    synchronized int lastMinute() {
+        long now = SystemClock.elapsedRealtime();
+        int sum = 0;
+        for (long[] s : spent) if (now - s[0] <= 60000) sum += (int) s[1];
+        return sum;
+    }
+
+    synchronized String model() { return model; }
     synchronized boolean isReady() { return ready && !closed; }
 
     // ---- sending ---------------------------------------------------------------------------

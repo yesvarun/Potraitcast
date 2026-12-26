@@ -55,6 +55,7 @@ class Talk:
             await self.say('A very long answer that the owner cuts short.', 8); await asyncio.sleep(1.5)
             await self.send({'serverContent': {'interrupted': True}}); return True
         if t == 'yt': r, s = await self.call('play_youtube', query='Satinder Sartaaj Udaarian'); await asyncio.sleep(3); return r.startswith('Playing')
+        if t == 'quota': asyncio.get_event_loop().call_later(0.5, lambda: asyncio.ensure_future(self.ws.close(1011, 'You exceeded your current quota, please check your plan and billing details.'))); return True
         if t == 'steer':
             await page()
             jobs = [asyncio.ensure_future(self.call('scroll', direction='down', times=3)) for _ in range(3)]      # a plan of three steps
@@ -78,7 +79,11 @@ async def serve(ws, *a):
     log('SETUP %d key=%s search=%s handle=%s model=%s tools=%d behavior=%s system=%d' % (me, headers.get('x-goog-api-key'),
         any('googleSearch' in t for t in setup['tools']), setup['sessionResumption'].get('handle'), setup['model'],
         len(setup['tools'][0]['functionDeclarations']), setup['tools'][0]['functionDeclarations'][0]['behavior'], len(setup['systemInstruction']['parts'][0]['text'])))
+    QUOTA = 'You exceeded your current quota, please check your plan and billing details.'
     if me == 1: await ws.close(1007, 'Invalid JSON payload received. Unknown name'); return      # an account without the extras
+    if os.path.exists('prepay'): await ws.close(1011, 'Your prepayment credits are depleted.'); return
+    if any('googleSearch' in t for t in setup['tools']): await ws.close(1011, QUOTA); return     # what Google does to free keys
+    if os.path.exists('full4') and setup['model'].endswith('gemini-4-live'): await ws.close(1011, QUOTA); return
     k = Talk(ws)
     await k.send({'setupComplete': {}})
     await k.send({'sessionResumptionUpdate': {'newHandle': 'h%d' % me, 'resumable': True}})

@@ -75,6 +75,7 @@ public final class MainActivity extends Activity {
         if (!BuildConfig.DEBUG || i == null) return;
         if (i.hasExtra("url")) store.debugUrl(i.getStringExtra("url"));
         if (i.hasExtra("key")) store.saveApiKey(i.getStringExtra("key"));
+        if (i.hasExtra("paid")) store.paid(i.getBooleanExtra("paid", false));
         if (i.hasExtra("ask_more")) store.askMore(i.getBooleanExtra("ask_more", false));
         if (i.hasExtra("private")) store.setPrivate(i.getStringExtra("private"), true);
         if (i.hasExtra("cmd") && IsharaService.live != null) {
@@ -130,6 +131,15 @@ public final class MainActivity extends Activity {
                 t.addView(text("“" + s + "”", 16, soft, false), below(10));
         }
 
+        if (!store.problem().isEmpty()) {
+            LinearLayout pr = card();
+            pr.addView(text("Last answer from Google when it refused", 19, ink, true));
+            TextView pt = text(store.problem(), 15, soft, false);
+            pt.setTextIsSelectable(true);
+            pr.addView(pt, below(4));
+            row(pr, "Clear", "", v -> { store.clearProblem(); build(); });
+        }
+
         LinearLayout set = card();
         set.addView(text("Settings", 19, ink, true));
         row(set, "Gemini model", modelName(), v -> modelDialog());
@@ -147,7 +157,9 @@ public final class MainActivity extends Activity {
         toggle(set, "Words along the bottom edge", store.captions(), store::captions);
         toggle(set, "Floating button", store.bubble(), on -> { store.bubble(on); if (isOn()) IsharaService.live.bubbleSetting(); });
         set.addView(text("When off, use the Ishara tile in Quick Settings. It still shows while listening.", 14, soft, false));
-        if (hasKey()) row(set, "Change API key", "", v -> keyDialog());
+        if (hasKey()) row(set, "Change API key", store.keyTail(), v -> keyDialog());
+        toggle(set, "My key has billing", store.paid(), store::paid);
+        set.addView(text("Only for a paid key: Google Search inside Gemini, sharper video, longer memory. Free keys are refused if this is on.", 14, soft, false));
 
         int[] u = store.usage();
         LinearLayout use = card();
@@ -211,7 +223,8 @@ public final class MainActivity extends Activity {
                     // Offline, or a busy server, says nothing about the key. Only a refusal does.
                     if (fail != null && (fail.code == 400 || fail.code == 401 || fail.code == 403)) { toast(fail.getMessage()); return; }
                     if (!store.saveApiKey(k)) { toast("The key could not be saved."); return; }
-                    toast(fail == null ? "Key works." : "Saved, but not checked: " + fail.getMessage());
+                    store.clearProblem();
+                    toast(fail == null ? "Google knows this key. Tap the blue button to start." : "Saved, but not checked: " + fail.getMessage());
                     d.dismiss();
                     build();
                 });

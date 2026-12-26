@@ -266,14 +266,18 @@ final class Overlay {
     }
 
     /** A message outside a conversation, such as a problem. */
-    void notice(String t) { main.post(() -> { show(t, MARIGOLD, 9000); android.widget.Toast.makeText(s, t, android.widget.Toast.LENGTH_LONG).show(); }); }
+    void notice(String t) { main.post(() -> { show(t, MARIGOLD, 12000); android.widget.Toast.makeText(s, t, android.widget.Toast.LENGTH_LONG).show(); }); }
 
     private void show(String t, int color, int ms) {
         main.removeCallbacks(hideCaption);
         int bar = wm.getMaximumWindowMetrics().getWindowInsets()
                 .getInsetsIgnoringVisibility(android.view.WindowInsets.Type.navigationBars()).bottom;
         // Between the app and the swipe line or buttons: mostly in the system's own strip, 6 dp over the app.
-        captionAt.height = px(17);
+        boolean whole = color == MARIGOLD && !isLive;                           // a problem: two lines, nothing cut off
+        caption.setSingleLine(!whole);
+        caption.setMaxLines(whole ? 2 : 1);
+        caption.setEllipsize(whole ? TextUtils.TruncateAt.END : TextUtils.TruncateAt.START);
+        captionAt.height = px(whole ? 34 : 17);
         captionAt.y = bar >= px(16) ? bar - px(11) : 0;
         caption.setText(t);
         caption.setTextColor(color);

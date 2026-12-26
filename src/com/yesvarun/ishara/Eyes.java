@@ -51,7 +51,9 @@ final class Eyes {
     private void run() {
         while (on) {
             try { look(); } catch (RuntimeException e) { Log.w("Ishara", "eyes", e); }
+            int used = store.paid() ? 0 : line.lastMinute();
             long gap = SystemClock.elapsedRealtime() - busyAt < 60000 ? 1000 : 5000;
+            if (used > 38000) gap = Math.max(gap, 3000);        // keep room for the owner's words
             synchronized (bell) {
                 long until = SystemClock.elapsedRealtime() + gap;
                 try {
@@ -65,6 +67,7 @@ final class Eyes {
     }
 
     private void look() {
+        if (!line.isReady() || !store.paid() && line.lastMinute() > 52000) return;
         if (!store.video() || !s.getSystemService(PowerManager.class).isInteractive()
                 || s.getSystemService(KeyguardManager.class).isKeyguardLocked()) return;
         Rect d = s.hands().display();

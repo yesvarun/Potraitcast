@@ -36,17 +36,26 @@ final class Gemini {
         } finally { if (c != null) c.disconnect(); }
     }
 
-    static String explain(int code, String body) {
+    /** Google's own words, without the JSON around them. */
+    static String words(String body) {
         String m = body == null ? "" : body;
         try { m = new JSONObject(m).getJSONObject("error").optString("message"); } catch (JSONException ignored) {}
-        String l = m.toLowerCase();
+        m = m.replaceAll("AIza[0-9A-Za-z_-]{10,}|AQ\\.[0-9A-Za-z_-]{10,}", "(key)").trim();
+        return m.isEmpty() ? "No reason given." : Screen.cut(m, 400);
+    }
+
+    static String explain(int code, String body) {
+        String m = words(body), l = m.toLowerCase();
+        if (l.contains("prepay") || l.contains("credits are depleted"))
+            return "This key's project has no paid credit left. Use a key from a project without billing.";
+        if (l.contains("denied access")) return "Google has blocked this key's project. Use a key from another project.";
         if (l.contains("api key") || code == 401 || code == 403 && !l.contains("model")) return BAD_KEY;
         if (code == 429 || l.contains("quota") || l.contains("rate limit") || l.contains("resource_exhausted"))
-            return "Gemini's limit for your key is used up for now. Try again later.";
+            return "This key's limit is full right now. Try again in a few minutes.";
         if (code == 404 || l.contains("not found") || l.contains("not supported for"))
             return "This Gemini model is not available for your key. Choose another one in the Ishara app.";
         if (code >= 500 && code < 600) return "Gemini is busy right now. Try again in a moment.";
-        return "Gemini said: " + (m.isEmpty() ? "error " + code : m.length() > 160 ? m.substring(0, 160) : m);
+        return "Gemini said: " + Screen.cut(m, 160);
     }
 
     private static String read(InputStream in) throws IOException {

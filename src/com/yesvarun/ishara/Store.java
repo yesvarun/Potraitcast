@@ -83,6 +83,18 @@ final class Store {
     boolean video() { return p.getBoolean("video", true); }
     void video(boolean b) { p.edit().putBoolean("video", b).apply(); }
 
+    /** A key with billing: Google Search inside Gemini, sharper video and a longer memory. Free keys are refused for these. */
+    boolean paid() { return p.getBoolean("paid", false); }
+    void paid(boolean b) { p.edit().putBoolean("paid", b).apply(); }
+
+    /** Google's last refusal, word for word, so the real reason can be read in the app. */
+    void problem(String s) { p.edit().putString("problem", new SimpleDateFormat("d MMM, HH:mm", Locale.ENGLISH).format(new Date()) + "\n" + s).apply(); }
+    String problem() { return p.getString("problem", ""); }
+    void clearProblem() { p.edit().remove("problem").apply(); }
+
+    /** The end of the saved key, to see which one is in use. */
+    String keyTail() { String k = apiKey(); return k.length() < 12 ? "" : "…" + k.substring(k.length() - 4); }
+
     /** How easily the owner can talk over Ishara: 0 easy, 1 normal, 2 hard. */
     int cutIn() { return p.getInt("cut_in", 1); }
     void cutIn(int v) { p.edit().putInt("cut_in", v).apply(); }

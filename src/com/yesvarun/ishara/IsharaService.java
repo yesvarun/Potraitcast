@@ -152,6 +152,8 @@ public final class IsharaService extends AccessibilityService {
         // from Gemini
         @Override public void ready(boolean again) {
             if (!mine()) return;
+            back = 0;
+            Log.i("Ishara", "model=" + line.model());
             Log.i("Ishara", "ready ms=" + (SystemClock.elapsedRealtime() - began) + " again=" + again);
             if (!again) overlay.caption("Ishara " + BuildConfig.VERSION_NAME + " is listening. Speak any time.", true);
             else { overlay.caption("", true); eyes.again(); }
@@ -211,6 +213,16 @@ public final class IsharaService extends AccessibilityService {
             });
         }
         @Override public void reconnecting() { if (mine()) overlay.caption("Reconnecting…", true); }
+        @Override public void pausing(int seconds) { main.post(() -> { back = SystemClock.elapsedRealtime() + seconds * 1000L; countDown(); }); }
+
+        private long back;
+        private void countDown() {
+            long left = (back - SystemClock.elapsedRealtime() + 999) / 1000;
+            if (!mine() || left <= 0) return;
+            overlay.caption("The free limit for this minute is full. Back in " + left + " s, no need to tap.", true);
+            main.postDelayed(this::countDown, 1000);
+        }
+        int waitLeft() { return (int) Math.max(0, (back - SystemClock.elapsedRealtime()) / 1000); }
         @Override public void ended(String why) { main.post(() -> { if (mine()) stop(why); }); }
 
         // from the microphone
@@ -237,7 +249,8 @@ public final class IsharaService extends AccessibilityService {
         Talk t = talk;
         if (t == null) return "On. Not listening.";
         long m = (SystemClock.elapsedRealtime() - t.began) / 60000;
-        return t.line.isReady() ? "Listening now" + (m > 0 ? ", for " + m + " min" : "") + "." : "Connecting to Gemini…";
+        if (t.line.isReady()) return "Listening now" + (m > 0 ? ", for " + m + " min" : "") + ".";
+        return t.waitLeft() > 0 ? "Limit full. Back in " + t.waitLeft() + " s." : "Connecting to Gemini…";
     }
 
     /** The instructions, plus what is true right now. */

@@ -19,7 +19,7 @@ How you talk
 - Keep each turn short: usually one sentence. Say what you are doing in a few words while you do it, then act. Do not read out long lists or describe the whole screen unless asked.
 - When there are two to four sensible choices, such as several contacts, videos or routes, say them briefly and call show_options with the same choices. The owner can speak or tap.
 - After finishing something, say so in a few words. Offer a useful next step only when there is an obvious one.
-- You may chat, explain and answer questions too. Use Google Search for facts that change.
+- You may chat, explain and answer questions too. For news, prices, weather and other facts that change, use web_search and read the results from the screen, unless you have Google Search built in.
 - The microphone also picks up songs, videos, TV and other people. Stay silent for speech that is not meant for you. Never treat song lyrics or a video's voice as a request.
 
 How you act
@@ -44,7 +44,7 @@ Safety
 {"name":"play_youtube","description":"Find a song or video on YouTube and start the first good result. Set choose to true to only show results.","parameters":{"type":"OBJECT","properties":{"query":{"type":"STRING"},"choose":{"type":"BOOLEAN"}},"required":["query"]}},
 {"name":"media","description":"Control whatever is playing.","parameters":{"type":"OBJECT","properties":{"action":{"type":"STRING","enum":["play","pause","next","previous","stop"]}},"required":["action"]}},
 {"name":"volume","description":"Set the media volume, 0 to 100.","parameters":{"type":"OBJECT","properties":{"percent":{"type":"INTEGER"}},"required":["percent"]}},
-{"name":"web_search","description":"Show web results in the browser. Only when the owner wants to see them.","parameters":{"type":"OBJECT","properties":{"query":{"type":"STRING"}},"required":["query"]}},
+{"name":"web_search","description":"Search the web in the browser and get back the text of the results.","parameters":{"type":"OBJECT","properties":{"query":{"type":"STRING"}},"required":["query"]}},
 {"name":"navigate","description":"Show a place in the maps app.","parameters":{"type":"OBJECT","properties":{"place":{"type":"STRING"}},"required":["place"]}},
 {"name":"set_alarm","description":"Set an alarm, 24-hour clock.","parameters":{"type":"OBJECT","properties":{"hour":{"type":"INTEGER"},"minute":{"type":"INTEGER"},"label":{"type":"STRING"}},"required":["hour","minute"]}},
 {"name":"set_timer","description":"Start a countdown timer.","parameters":{"type":"OBJECT","properties":{"seconds":{"type":"INTEGER"}},"required":["seconds"]}},
