@@ -1,0 +1,65 @@
+name: Ishara APK
+on:
+  push:
+    branches: [ishara]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      # Same signing key every time, so a new version installs over the old one.
+      - uses: actions/cache@v4
+        with: { path: ~/.android/ishara.keystore, key: ishara-signing-key }
+      - run: |
+          mkdir -p ~/.android
+          [ -f ~/.android/ishara.keystore ] || keytool -genkeypair -keystore ~/.android/ishara.keystore -storepass android -keypass android \
+            -alias androiddebugkey -dname "CN=Ishara" -keyalg RSA -keysize 2048 -validity 10950
+          cp ~/.android/ishara.keystore ~/.android/debug.keystore
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - run: |
+          gradle assembleRelease assembleDebug --no-daemon
+          cp build/outputs/apk/release/*.apk release.apk; cp build/outputs/apk/debug/*.apk debug.apk; ls -l *.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: '*.apk' }
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { api: [34, 36] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apk }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash test/run.sh
+      - if: always()
+        run: |
+          which ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null)
+          echo REQUESTS; head -c 30000 requests.txt; echo; cat mock.txt | tail -30; grep -A25 "FATAL EXCEPTION" log.txt | head -60
+          for f in *.png; do echo "IMG $f"; ffmpeg -v error -i "$f" -vf scale=-2:1000 -q:v 5 -f mjpeg - | base64 -w 0 | fold -w 4000 | sed "s/^/B64:$f:/"; echo; done
+  release:
+    needs: test
+    if: contains(github.event.head_commit.message, '[release]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: apk }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mv release.apk Ishara.apk
+          gh release create "ishara-${{ github.run_number }}" Ishara.apk -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --latest=false --title "Ishara 1.0 (build ${{ github.run_number }})" \
+            --notes "Say it, and your phone does it. Needs your own Gemini API key. Android 11 or newer."

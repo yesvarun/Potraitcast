@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Ishara</string>
+    <string name="service_summary">Does what you say: opens apps, taps, scrolls and types</string>
+    <string name="service_desc">While a spoken task is running, Ishara reads the text on your screen, sends it to Google Gemini with your own API key, and taps, scrolls or types for you. Between tasks it sends nothing. It stops in banking, UPI and password apps, and asks you before it sends, pays, posts or deletes.</string>
+</resources>

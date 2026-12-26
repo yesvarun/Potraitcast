@@ -1,0 +1,32 @@
+<resources>
+    <color name="bg">#F2F4FA</color>
+    <color name="card">#FFFFFF</color>
+    <color name="ink">#141A2E</color>
+    <color name="soft">#545D78</color>
+    <color name="accent">#2B47C9</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="good">#12704A</color>
+    <color name="field">#E8ECF7</color>
+    <color name="icon_bg">#2B47C9</color>
+    <bool name="light">true</bool>
+    <style name="App" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:windowLightStatusBar">@bool/light</item>
+        <item name="android:windowLightNavigationBar">@bool/light</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:textColorPrimary">@color/ink</item>
+        <item name="android:textColorSecondary">@color/soft</item>
+        <item name="android:textColorHint">@color/soft</item>
+        <item name="android:alertDialogTheme">@style/Dialog</item>
+    </style>
+    <style name="Dialog" parent="android:Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorBackground">@color/card</item>
+        <item name="android:windowBackground">@drawable/card</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:textColorPrimary">@color/ink</item>
+        <item name="android:textColorSecondary">@color/soft</item>
+        <item name="android:textColorAlertDialogListItem">@color/ink</item>
+    </style>
+</resources>
