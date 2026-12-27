@@ -192,8 +192,9 @@ public final class IsharaService extends AccessibilityService {
             return false;
         }
         talk = new Talk(first);
+        // "Hello Ishara, play a song": the song is not lost. This goes first, then the microphone follows.
+        for (int i = 0; call != null && i < call.length; i += 3200) talk.line.sendAudio(java.util.Arrays.copyOfRange(call, i, Math.min(call.length, i + 3200)));
         talk.begin();
-        if (call != null) talk.line.sendAudio(call);                 // "Hello Ishara, play a song": the song is not lost
         return true;
     }
 
