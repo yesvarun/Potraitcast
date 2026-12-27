@@ -1,0 +1,13 @@
+name: wake lab
+on: { push: { branches: [ishara-lab] } }
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q vosk gtts; which ffmpeg || (sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg)
+          curl -sSLO https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip; sha256sum *.zip; unzip -q *.zip
+          python3 lab/wake.py 2>&1 | grep -v "^LOG"
+          for a in vosk-android/0.3.75/vosk-android-0.3.75 ; do curl -sSI https://repo1.maven.org/maven2/com/alphacephei/$a.aar | head -1; curl -sS https://repo1.maven.org/maven2/com/alphacephei/$a.pom | grep -A6 "<dependency>"; done
+          curl -sS https://repo1.maven.org/maven2/net/java/dev/jna/jna/maven-metadata.xml | grep -E "<release>"
