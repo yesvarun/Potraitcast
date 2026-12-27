@@ -119,6 +119,18 @@ final class Store {
     int tvMode(String pkg) { return p.getInt("tv_" + pkg, Tv.ASK); }
     void tvMode(String pkg, int mode) { p.edit().putInt("tv_" + pkg, mode).apply(); }
 
+    /** Talking on the earphones while songs and videos play on the TV. */
+    boolean split() { return p.getBoolean("split", true); }
+    void split(boolean b) { p.edit().putBoolean("split", b).apply(); }
+
+    /** "Hello Ishara": 0 not asked yet, 1 yes, 2 no. */
+    int wake() { return p.getInt("wake", 0); }
+    void wake(int v) { p.edit().putInt("wake", v).apply(); }
+
+    /** Switched fully off by voice, until the blue button is tapped. */
+    boolean asleep() { return p.getBoolean("asleep", false); }
+    void asleep(boolean b) { p.edit().putBoolean("asleep", b).apply(); }
+
     boolean earphoneMic() { return p.getBoolean("ear_mic", false); }
     void earphoneMic(boolean b) { p.edit().putBoolean("ear_mic", b).apply(); }
 

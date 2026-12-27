@@ -29,6 +29,11 @@ public final class IsharaService extends AccessibilityService {
     private Overlay overlay;
     private Hands hands;
     private Tv tv;
+    private Wake wake;
+    private Journal journal;
+    private final android.content.BroadcastReceiver screen = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context c, Intent i) { wakeChanged(); }
+    };
     private volatile long lastChange;
     private volatile Talk talk;
 
@@ -47,7 +52,14 @@ public final class IsharaService extends AccessibilityService {
             @Override public void clearQuestion() { overlay.clearQuestion(); }
         });
         tv = new Tv(this, store, overlay, hands, worker);
+        journal = new Journal(this);
+        wake = new Wake(this, store, heard -> main.post(() -> { if (talk == null && live == this) { Log.i("Ishara", "called"); start(null, heard); } }));
+        android.content.IntentFilter f = new android.content.IntentFilter(Intent.ACTION_SCREEN_ON);
+        f.addAction(Intent.ACTION_SCREEN_OFF);
+        registerReceiver(screen, f);
         live = this;
+        wakeChanged();
+        main.postDelayed(this::offerWake, 4000);
         overlay.showBubble(store.bubble());
         Log.i("Ishara", "service on");
     }
@@ -59,6 +71,8 @@ public final class IsharaService extends AccessibilityService {
         if (live != this) return;
         live = null;
         tv.close();
+        unregisterReceiver(screen);
+        wake.close();
         stop(null);
         overlay.removeAll();
         worker.shutdown();
@@ -66,6 +80,8 @@ public final class IsharaService extends AccessibilityService {
 
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
         lastChange = SystemClock.uptimeMillis();
+        Watch w = hands == null ? null : hands.watch;
+        if (w != null) w.saw(e);
         Talk t = talk;
         if (t != null && e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) t.eyes.wake(true);
     }
@@ -78,7 +94,9 @@ public final class IsharaService extends AccessibilityService {
     void breakVoiceForTest() { Mouth m = mouth(); if (m != null) m.breakForTest(); }
 
     /** The owner chose another speaker or microphone in the middle of a conversation. */
-    void soundChanged() { Talk t = talk; if (t != null) { t.mouth.choose(); t.ears.reopen(); } }
+    void soundChanged() { Talk t = talk; if (t != null) { t.mouth.holdOthersDown(store.quietOthers()); t.ears.ease = store.ease(); t.mouth.choose(); t.ears.reopen(); } }
+
+    private static final java.util.regex.Pattern FAILED = java.util.regex.Pattern.compile("^(Nothing here is called|The tap did not|It is gone|No text box|The text did not|The scroll did not|That did not work)");
 
     static final String[] TONGUES = {"the language of the owner's last sentence", "Punjabi, in natural Malwai speech", "Hindi", "English"};
 
@@ -101,6 +119,53 @@ public final class IsharaService extends AccessibilityService {
         while (SystemClock.uptimeMillis() - start < most && SystemClock.uptimeMillis() - lastChange < 160) Hands.nap(40);
     }
 
+    boolean changedSince(long uptime) { return lastChange > uptime; }
+
+    // ---- "Hello Ishara" ----------------------------------------------------------------------
+
+    boolean wakes() { return store.wake() == 1 && !store.asleep(); }
+
+    /** Listens for the call only when it is wanted, the screen is on and no conversation is going. */
+    void wakeChanged() {
+        main.post(() -> {
+            if (live != this) return;
+            wake.listen(wakes() && talk == null && getSystemService(android.os.PowerManager.class).isInteractive()
+                    && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED);
+        });
+    }
+
+    /** Asked once: an open microphone is the owner's choice. */
+    private void offerWake() {
+        if (live != this || talk != null || store.wake() != 0 || store.apiKey().isEmpty() || overlay.isAsking()) return;
+        overlay.offer("Start by voice?\n\nSay “Hello Ishara” and it listens, without a tap. For this the phone's microphone stays open while the screen is on. "
+                + "That sound is only checked on this phone and is not kept or sent.", "No", "Yes", a -> {
+            if (a != Overlay.YES && a != Overlay.NO) return;
+            store.wake(a == Overlay.YES ? 1 : 2);
+            wakeChanged();
+            overlay.notice(a == Overlay.YES ? "Say “Hello Ishara” any time the screen is on." : "The blue button starts it. You can change this in the app.");
+        });
+    }
+
+    /** Ends the conversation after the goodbye. Off means the call is not listened for either, until the next tap. */
+    void finish(boolean off) {
+        Talk t = talk;
+        long from = SystemClock.elapsedRealtime();
+        if (t == null) return;
+        if (off) store.asleep(true);
+        main.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (talk != t) return;
+                long past = SystemClock.elapsedRealtime() - from;
+                if (past < 2200 || t.mouth.isTalking() && past < 8000) { main.postDelayed(this, 200); return; }
+                stop(null);
+                if (off) overlay.notice("Ishara is off. Tap the blue button to use it again.");
+            }
+        }, 300);
+    }
+
+    /** Smooth Wheel or Portrait Cast, by voice. */
+    String helper(int i, String v) { return tv.now(i, v); }
+
     // ---- the conversation --------------------------------------------------------------------
 
     /** The blue button: start, or stop. */
@@ -112,21 +177,35 @@ public final class IsharaService extends AccessibilityService {
     /** News from the phone to the model. */
     void tell(String text) { Talk t = talk; if (t != null) { t.eyes.wake(true); t.line.sendText("[Phone] " + text); } }
 
-    private void start(String first) {
-        if (store.apiKey().isEmpty()) { overlay.notice("Add your Gemini API key in the Ishara app first."); return; }
+    private void start(String first) { start(first, null); }
+
+    private void start(String first, byte[] call) {
+        store.asleep(false);
+        wake.listen(false);
+        if (!begin(first, call)) wakeChanged();
+    }
+
+    private boolean begin(String first, byte[] call) {
+        if (store.apiKey().isEmpty()) { overlay.notice("Add your Gemini API key in the Ishara app first."); return false; }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             overlay.notice("Allow the microphone in the Ishara app first.");
-            return;
+            return false;
         }
         talk = new Talk(first);
         talk.begin();
+        if (call != null) talk.line.sendAudio(call);                 // "Hello Ishara, play a song": the song is not lost
+        return true;
     }
 
     private void stop(String why) {
         Talk t = talk;
         if (t == null) return;
         talk = null;
+        hands.watch = null;
         t.end();
+        journal.save();
+        wakeChanged();
+        main.postDelayed(this::offerWake, 1500);
         overlay.live(false);
         overlay.clearQuestion();
         if (why != null) overlay.notice(why);
@@ -145,6 +224,8 @@ public final class IsharaService extends AccessibilityService {
         private volatile int plan;              // goes up when the owner speaks, so older steps are not carried out
         private String lastSpoken = "";
         private volatile long voiceAt, toolAt;
+        private final java.util.Set<String> toldAbout = new java.util.HashSet<>();      // these two only on the worker
+        private int fails;
 
         Talk(String f) { first = f; }
 
@@ -239,10 +320,19 @@ public final class IsharaService extends AccessibilityService {
                 Hands.Done d;
                 try { d = hands.run(c.name, c.args); }
                 catch (RuntimeException e) { Log.e("Ishara", "action " + c.name, e); d = new Hands.Done("That did not work. The phone reported an error.", null); }
+                String app = d.screen == null || d.screen.privateApp != null ? "" : d.screen.app;
+                journal.add(c.name, c.args, d.result, app);
+                String note = "";
+                if (!app.isEmpty() && hands.memory.on() && toldAbout.add(d.screen.pkg)) {
+                    List<String> tips = hands.lessons.tips(d.screen.pkg);
+                    if (!tips.isEmpty()) note = "What you learned about " + app + " before: " + String.join(" ", tips) + "\n";
+                }
+                fails = FAILED.matcher(d.result).find() ? fails + 1 : 0;
+                String help = fails >= 2 ? "\nThis is try number " + fails + " that failed. Do something different: call read_screen, look at the newest video, use x and y, or scroll. After one more, tell the owner and offer to watch them do it." : "";
                 Log.i("Ishara", "did " + c.name + " ms=" + (SystemClock.elapsedRealtime() - asked) + " " + d.result.replace('\n', ' '));
                 if (!mine()) return;
                 eyes.wake(true);
-                line.answer(c, d.result, d.screen == null ? "" : hands.player.note(d.screen) + d.screen.text());
+                line.answer(c, note + d.result + help, d.screen == null ? "" : hands.player.note(d.screen) + d.screen.text());
             });
         }
         @Override public void reconnecting() { if (mine()) overlay.caption("Reconnecting…", true); }
@@ -281,7 +371,7 @@ public final class IsharaService extends AccessibilityService {
     /** One line for the app: is it on, and is it listening. */
     String state() {
         Talk t = talk;
-        if (t == null) return "On. Not listening.";
+        if (t == null) return wake.isListening() ? "On. Say “Hello Ishara”." : store.asleep() ? "Switched off. Tap the blue button." : "On. Not listening.";
         long m = (SystemClock.elapsedRealtime() - t.began) / 60000;
         if (t.line.isReady()) return "Listening now" + (m > 0 ? ", for " + m + " min" : "") + (t.mouth.place().isEmpty() ? "" : ". Voice on " + t.mouth.place()) + ".";
         return t.waitLeft() > 0 ? "Limit full. Back in " + t.waitLeft() + " s." : "Connecting to Gemini…";
@@ -296,6 +386,7 @@ public final class IsharaService extends AccessibilityService {
                         + ". The owner chose this. They may still speak Punjabi, Hindi or English to you, so understand all three, but every reply is in "
                         + TONGUES[store.language()] + ".\n")
                 + (store.video() ? "" : "- The owner has turned the screen video off. Use read_screen to see.\n")
-                + hands.memory.forModel();
+                + (store.wake() == 1 ? "- A conversation can begin with the owner saying \"Hello Ishara\". Answer that with one or two words, such as \"ਹਾਂ ਜੀ\", and do what follows it.\n" : "")
+                + hands.memory.forModel() + (hands.memory.on() ? hands.lessons.forModel() : "");
     }
 }

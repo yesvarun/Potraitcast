@@ -113,6 +113,16 @@ final class Tv implements DisplayManager.DisplayListener {
         });
     }
 
+    /** Asked for by voice. Runs on the worker thread. */
+    String now(int i, String v) {
+        if (!installed(APPS[i])) return NAMES[i] + " is not installed.";
+        for (int m = 0; m < 3; m++) if (v.contains(new String[]{"ask", "always", "never"}[m])) { store.tvMode(APPS[i], m); return "When a TV is connected: " + new String[]{"ask first", "start " + NAMES[i] + " by itself", "leave " + NAMES[i] + " alone"}[m] + "."; }
+        boolean off = v.matches(".*(stop|off).*");
+        if (i == 1 && off) return "Stop Portrait Cast from its notification.";
+        try { return i == 0 ? setWheel(!off) : startCast() + " Only the owner may answer this."; }
+        catch (RuntimeException e) { Log.e("Ishara", "tv", e); return NAMES[i] + " did not react."; }
+    }
+
     // ---- Smooth Wheel ------------------------------------------------------------------------
 
     /** Android itself knows whether Smooth Wheel is catching the mouse, so the app need not be opened to find out. */

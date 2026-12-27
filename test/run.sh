@@ -12,7 +12,7 @@ saw() { for i in $(seq 1 ${3:-20}); do [ "$(log | grep -c "$1")" -gt "$2" ] && r
 # type a task to Ishara and check what the script on the other side concluded
 task() { local n=$(grep -c "^RESULT $1 " results.txt); adb shell am start -W -n $P/.MainActivity --es cmd "'$1${3:+ $3}'" $2 >/dev/null 2>&1; has "^RESULT $1 " $n 50; [ "$(grep "^RESULT $1 " results.txt | tail -1)" = "RESULT $1 True" ]; }
 
-pip install -q websockets pillow 2>&1 | tail -1
+pip install -q websockets pillow gtts 2>&1 | tail -1
 python3 test/mock.py > mock.txt 2>&1 &
 adb reverse tcp:8080 tcp:8080
 adb shell settings put system screen_off_timeout 1800000
@@ -24,7 +24,7 @@ turn_on() { for k in 1 2 3 4 5 6; do       # a phone that is still starting up c
   saw "service on" 0 20 && return; done; }
 turn_on
 ok "service starts" 'saw "service on" 0 60'
-adb shell am start -W -n $P/.MainActivity --es url http://127.0.0.1:8080 --es key test >/dev/null; sleep 3; shot 01-ready
+adb shell am start -W -n $P/.MainActivity --es url http://127.0.0.1:8080 --es key test --ei wake 2 >/dev/null; sleep 3; shot 01-ready
 adb shell input keyevent HOME; sleep 3; shot 02-resting
 
 adb shell input tap $(at BUBBLE); sleep 1
@@ -110,6 +110,43 @@ adb shell input keyevent HOME; sleep 1; adb shell input tap $(at BUBBLE); sleep 
 touch full4; start; ok "tries another live model" 'saw "^model=gemini-live-1" 0'; adb shell input tap $(at BUBBLE); sleep 2; rm full4
 touch prepay; start; ok "says when a project has no credit" 'saw "talk over: This key" 0'; shot 11-problem
 adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 2; shot 12-reason; rm prepay
+
+# Typing where apps make it hard, learning, and Ishara's own switches
+adb shell input keyevent HOME; sleep 1; n=$(log | grep -c "^ready ms="); adb shell input tap $(at BUBBLE); saw "^ready ms=" $n 40; sleep 1
+ok "types in a search box that is only a picture" 'task shop'; shot 20-shop
+ok "types in a box that does not say it is one" 'task shopblind'
+ok "never types in a secret box" 'task shopsecret'
+ok "learns about an app, but no secrets" 'task learn'
+task quiet; ok "stops listening when told" 'saw "talk over" 1 30'; sleep 3
+adb shell input keyevent HOME; n=$(log | grep -c "^ready ms="); adb shell input tap $(at BUBBLE); saw "^ready ms=" $n 40; sleep 1
+ok "uses it the next time, once" 'task learned'
+ok "watches instead of acting" 'task watch'; shot 21-watching
+adb shell am start -W -n $P/.TestActivity >/dev/null; sleep 2; adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml > u.xml
+mid() { python3 -c "import re,sys;m=re.search(r'(?:text|hint)=\"%s\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]'%sys.argv[1],open('u.xml').read());a=list(map(int,m.groups()));print((a[0]+a[2])//2,(a[1]+a[3])//2)" "$1"; }
+adb shell input tap $(mid "Next page"); sleep 1; adb shell input tap $(mid "Message"); sleep 1; adb shell input text secretword; sleep 1; adb shell input keyevent BACK; sleep 1
+ok "saves what it was shown, without the typed words" 'task watched'
+ok "offers another way after two failures" 'task fails'
+ok "all of Ishara can be set by voice" 'task controls'; sleep 1.5; shot 22-allow; adb shell input tap $(at NO); sleep 1
+ok "being less careful needs a tap" 'task askless'; sleep 1.5; adb shell input tap $(at YES); sleep 1
+task off; ok "switches fully off when told" 'sleep 6; log | tail -6 | grep -q "talk over"'; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 2; shot 23-off
+
+# "Hello Ishara", recognised on the phone
+python3 - <<'PY'
+from gtts import gTTS
+import subprocess
+S = {'yes1': ('hi', 'हेलो इशारा'), 'yes2': ('pa', 'ਸੁਣ ਇਸ਼ਾਰਾ'), 'yes3': ('en', 'Hey Ishara'), 'yes4': ('hi', 'सुनो इशारा'), 'no1': ('hi', 'उसने आँखों से इशारा किया और चला गया'), 'no2': ('hi', 'हेलो सारा कहाँ हो'),
+     'no3': ('hi', 'तुम्हारा इशारा समझ गया मैं सुनो अब घर चलो'), 'no4': ('pa', 'ਅੱਜ ਪੰਜਾਬ ਦੇ ਕਿਸਾਨਾਂ ਨੇ ਧਰਨਾ ਦਿੱਤਾ ਅਤੇ ਸਰਕਾਰ ਨਾਲ ਗੱਲ ਕੀਤੀ'), 'no5': ('en', 'Hello everyone, welcome back to the channel')}
+for k, (l, t) in S.items():
+    gTTS(t, lang=l, tld='co.in').save(k + '.mp3')
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', k + '.mp3', '-af', 'adelay=900,apad=pad_dur=2', '-ar', '16000', '-ac', '1', '-f', 's16le', k + '.raw'], check=True)
+PY
+L=; for f in yes1 yes2 yes3 yes4 no1 no2 no3 no4 no5; do adb push $f.raw /data/local/tmp/ >/dev/null; adb shell "chmod 644 /data/local/tmp/$f.raw; run-as $P cp /data/local/tmp/$f.raw files/$f.raw"; L=$L,$f.raw; done
+adb shell am start -W -n $P/.MainActivity --es hear ${L#,} >/dev/null; saw "^HEARD no5" 0 240; log | grep "^HEARD"
+ok "hears its name in Hindi, Punjabi and English" '[ "$(log | grep -c "^HEARD yes.*true")" = 4 ]'
+ok "and nothing else" '[ "$(log | grep -c "^HEARD no.*false")" = 5 ]'
+adb shell am start -W -n $P/.MainActivity --ei wake 0 >/dev/null; adb shell input keyevent HOME; sleep 1; n=$(log | grep -c "^ready ms="); adb shell input tap $(at BUBBLE); saw "^ready ms=" $n 40; adb shell input tap $(at BUBBLE); sleep 4; shot 24-askwake
+ok "asks before it keeps the microphone open" '! log | grep -q "wake listening"'; adb shell input tap $(at YES)
+ok "then waits for its name" 'saw "^wake listening" 0 60'; adb shell am start -W -n $P/.MainActivity --ei wake 2 >/dev/null; adb shell input keyevent HOME; sleep 2
 
 # A TV is connected: the real Smooth Wheel and Portrait Cast, and a second screen
 W=com.yesvarun.smoothwheel

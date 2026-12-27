@@ -21,6 +21,13 @@ jobs:
           cp ~/.android/ishara.keystore ~/.android/debug.keystore
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
+      # The small Hindi hearing model (Apache 2.0). Checked, so a changed download is refused.
+      - uses: actions/cache@v4
+        with: { path: model.zip, key: vosk-small-hi-0.22 }
+      - run: |
+          [ -f model.zip ] || curl -sSfL --retry 4 -o model.zip https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip
+          echo "7c50a10866889f0ac21d912c20537a055a597ed09fc1d3e5bcd798f9f0017e48  model.zip" | sha256sum -c
+          unzip -q model.zip && mkdir -p assets && mv vosk-model-small-hi-0.22 assets/hearing
       - run: |
           gradle assembleRelease assembleDebug --no-daemon
           cp build/outputs/apk/release/*.apk release.apk; cp build/outputs/apk/debug/*.apk debug.apk; ls -l *.apk
@@ -41,6 +48,7 @@ jobs:
       - run: |
           for t in smooth-wheel-7 v3; do gh api repos/$GITHUB_REPOSITORY/releases/tags/$t --jq '.assets[0].browser_download_url' | xargs curl -sSL -o $t.apk; done; ls -l *.apk
         env: { GH_TOKEN: "${{ github.token }}" }
+      - run: which ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null)
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
@@ -65,5 +73,5 @@ jobs:
         run: |
           mv release.apk Ishara.apk
           gh release create "ishara-${{ github.run_number }}" Ishara.apk -R "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --latest=false --title "Ishara 3.1 (build ${{ github.run_number }})" \
+            --target "$GITHUB_SHA" --latest=false --title "Ishara 4.0 (build ${{ github.run_number }})" \
             --notes "Live: tap the blue button and keep talking. It listens, watches the screen as video, talks back and works the phone until you tap again. Needs your own Gemini API key. Android 11 or newer."

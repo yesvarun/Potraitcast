@@ -80,6 +80,32 @@ class Talk:
             a, s = await self.call('remember', fact='Favourite singer is Satinder Sartaaj'); b, s = await self.call('remember', fact='ATM pin is 4821')
             c, s = await self.call('remember', fact='Likes news in the morning'); d, s = await self.call('forget', what='news in the morning')
             return a == 'Remembered.' and b.startswith('Not kept') and d.startswith('Forgot')
+        if t == 'shop':          # the search box is only a picture, and the real one refuses text from outside
+            await self.call('open_app', name='Ishara Test Shop'); r, s = await self.call('type_text', target='search', text='atta 5 kg', submit=True); return True if 'Results for atta 5 kg' in s else r
+        if t == 'shopblind':     # a box that does not say it is one
+            await self.call('open_app', name='Ishara Test Shop'); await self.call('tap', target='Strange box'); await asyncio.sleep(1.5)
+            r, s = await self.call('type_text', text='doodh', submit=True); return True if 'Results for doodh' in s else r
+        if t == 'shopsecret':
+            await self.call('open_app', name='Ishara Test Shop'); await self.call('tap', target='Secret box'); await asyncio.sleep(1.5); r, s = await self.call('type_text', text='1234'); return 'private' in r or r
+        if t == 'learn':
+            a, s = await self.call('learn', app='Ishara Test Shop', lesson='Search is the bar at the top.'); b, s = await self.call('learn', app='Ishara Test Shop', lesson='The password is hello'); return a.startswith('Learned') and b.startswith('Not kept')
+        if t == 'learned': r, s = await self.call('open_app', name='Ishara Test Shop'); r2, s = await self.call('read_screen'); return 'Search is the bar at the top' in r and 'What you learned' not in r2
+        if t == 'watch': await self.call('press', button='home'); r, s = await self.call('routine', action='watch', name='late message'); r2, s = await self.call('scroll', direction='down'); return 'watching' in r and r2.startswith('Not done')
+        if t == 'watched':
+            r, s = await self.call('routine', action='done'); r2, s = await self.call('routine', action='run', name='the late message'); return True if 'open Ishara' in r2 and 'Next page' in r2 and 'secretword' not in r + r2 and 'type what the owner wants' in r2 else r2
+        if t == 'fails':
+            await page(); await self.call('tap', target='Zebra crossing'); r, s = await self.call('tap', target='Purple elephant'); return 'try number 2' in r
+        if t == 'controls':
+            bad = []
+            for d, v, want in (('status', '', 'Ishara 4.'), ('commands', '', 'Hello Ishara'), ('sound_check', '', 'Songs and videos'), ('voice_from', 'my airpods', 'the earphones'), ('voice_from', 'auto', 'same place'), ('microphone', 'phone', 'phone'),
+                    ('talk_on_earphones', 'off', 'Turned off'), ('talk_on_earphones', 'on', 'TV'), ('words_on_screen', 'large', 'large'), ('words_on_screen', 'small', 'small'), ('blue_button', 'off', 'hides'), ('blue_button', 'on', 'stays'), ('think_deeper', 'on', 'on'), ('think_deeper', 'off', 'off'),
+                    ('ask_before_sending', 'on', 'waits'), ('make_app_private', 'Ishara Test Player', 'private now'), ('allow_app', 'Ishara Test Player', 'tap Yes or No')):
+                r, s = await self.call('ishara', do=d, value=v)
+                if want not in r: bad.append(d + ': ' + r)
+            return ' / '.join(bad) or True
+        if t == 'askless': r, s = await self.call('ishara', do='ask_before_sending', value='off'); return 'tap Yes or No' in r
+        if t == 'quiet': r, s = await self.call('ishara', do='stop_listening'); await self.say('ਠੀਕ ਹੈ ਜੀ।', 1); return 'goodbye' in r
+        if t == 'off': r, s = await self.call('ishara', do='switch_off'); await self.say('ਠੀਕ ਹੈ ਜੀ।', 1); return 'goodbye' in r
         if t == 'english': r, s = await self.call('set_language', language='english'); return 'English' in r
         if t == 'longtalk': await self.say('A long answer, to test the voice.', 6); return True
         if t == 'goaway': await self.send({'goAway': {'timeLeft': '10s'}}); return True

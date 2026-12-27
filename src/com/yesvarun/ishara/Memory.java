@@ -44,6 +44,8 @@ final class Memory {
 
     Memory(Context c) { p = c.getApplicationContext().getSharedPreferences("ishara_memory", Context.MODE_PRIVATE); }
 
+    static boolean isSecret(String s) { return SECRET.matcher(s).find(); }
+
     boolean on() { return p.getBoolean("on", true); }
     void on(boolean b) { p.edit().putBoolean("on", b).apply(); }
 

@@ -53,21 +53,31 @@ final class Hands {
     private final Owner owner;
     final Player player;
     final Memory memory;
+    final Lessons lessons;
+    private final Controls controls;
+    private final Keyboard keys;
+    volatile Watch watch;
     private final News news = new News();
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile String lastTyped = "";
     private volatile long typedAt;
 
-    Hands(IsharaService service, Store st, Overlay o, Owner w) { s = service; store = st; overlay = o; owner = w; player = new Player(service, this); memory = new Memory(service); }
+    Hands(IsharaService service, Store st, Overlay o, Owner w) { s = service; store = st; overlay = o; owner = w; player = new Player(service, this); memory = new Memory(service);
+        lessons = new Lessons(service); controls = new Controls(service, st, this, w); keys = new Keyboard(service); }
 
     Done run(String name, JSONObject a) {
         if (s.getSystemService(KeyguardManager.class).isKeyguardLocked()
-                && !name.equals("video") && !name.equals("volume") && !name.equals("torch") && !name.equals("show_options") && !name.equals("news") && !name.equals("remember") && !name.equals("forget") && !name.equals("set_language"))
+                && !name.equals("video") && !name.equals("volume") && !name.equals("torch") && !name.equals("show_options") && !name.equals("news") && !name.equals("remember") && !name.equals("forget") && !name.equals("set_language") && !name.equals("ishara") && !name.equals("learn") && !name.equals("routine"))
             return new Done("The phone is locked. The owner must unlock it first.", null);
-        if (!name.equals("show_options") && !name.equals("read_screen") && !name.equals("volume")) owner.clearQuestion();
+        if (watch != null && !name.equals("routine") && !name.equals("ishara") && !name.equals("show_options") && !name.equals("volume"))
+            return new Done("Not done: you are watching the owner. When they are finished, call routine with done.", null);
+        if (!name.equals("show_options") && !name.equals("read_screen") && !name.equals("volume") && !name.equals("learn")) owner.clearQuestion();
         switch (name) {
             case "video": return player.video(a.optString("action"), a.optInt("seconds"));
-            case "volume": return new Done(volume(a.optInt("percent")), null);
+            case "volume": return new Done(volume(a.optInt("percent"), a.optString("of").equals("voice")), null);
+            case "ishara": return new Done(controls.run(a.optString("do"), a.optString("value")), null);
+            case "routine": return new Done(routine(a), null);
+            case "learn": return new Done(learn(a), null);
             case "torch": return new Done(torch(a.optBoolean("on")), null);
             case "set_alarm": return new Done(alarm(a.optInt("hour", -1), a.optInt("minute"), a.optString("label")), null);
             case "set_timer": return new Done(timer(a.optInt("seconds")), null);
@@ -190,27 +200,142 @@ final class Hands {
         return gesture(px, py, px, py, hold ? 700 : 50) ? "Tapped that place." : "The tap did not work.";
     }
 
+    // ---- typing -----------------------------------------------------------------------------
+
+    private static final java.util.regex.Pattern SEARCH = java.util.regex.Pattern.compile("(?iu)(search|\\bfind\\b|खोज|ढूंढ|ਖੋਜ|ਲੱਭ|ਸਰਚ|सर्च)");
+
+    private static boolean looksLikeSearch(Screen.Item i) { return SEARCH.matcher(i.label + " " + (i.viewId == null ? "" : i.viewId.replaceAll(".*/", "").replace('_', ' '))).find(); }
+
+    private static Screen.Item focused(Screen sc) { for (Screen.Item i : sc.items) if (i.editable && i.node.isFocused()) return i; return null; }
+
+    private static Screen.Item anyField(Screen sc) { for (Screen.Item i : sc.items) if (i.editable && !i.secret) return i; return null; }
+
+    /** Many apps only show a picture of a search box. Tapping it opens the real one. */
+    private static Screen.Item searchDoor(Screen sc) {
+        Screen.Item best = null;
+        for (Screen.Item i : sc.items)
+            if (!i.editable && looksLikeSearch(i) && i.label.length() < 90 && !Guard.spendsMoney(i.label, i.viewId, sc.moneyPage) && !Guard.riskyLabel(i.label)
+                    && (best == null || i.at.width() > best.at.width() || i.at.width() == best.at.width() && !i.plain && best.plain)) best = i;
+        return best;
+    }
+
     private Done type(Screen sc, JSONObject a) {
-        String text = a.optString("text"), target = a.optString("target");
+        String text = a.optString("text"), target = a.optString("target"), how = "";
+        boolean search = SEARCH.matcher(target).find(), submit = a.optBoolean("submit");
         Screen.Item it = target.isEmpty() ? null : sc.find(target, -1, -1, true);
-        if (it == null) for (Screen.Item i : sc.items) if (i.editable && i.node.isFocused()) { it = i; break; }
-        if (it == null) for (Screen.Item i : sc.items) if (i.editable && !i.secret) { it = i; break; }
-        if (it == null) return new Done("There is no text field on the screen. Tap the search or message box first.", sc);
-        if (it.secret) return new Done("Not allowed: this field is private. The owner must fill it in.", sc);
+        if (it == null && search) for (Screen.Item i : sc.items) if (i.editable && looksLikeSearch(i)) { it = i; break; }
+        if (it == null && !search) it = focused(sc);
+        if (it == null && !search) it = anyField(sc);
+        if (it == null) {
+            Screen.Item door = search || target.isEmpty() ? searchDoor(sc) : null;
+            if (door != null && !(target.isEmpty() && keys.ready() && keys.app().equals(sc.pkg))) {
+                how = " The search box was opened first.";
+                List<AccessibilityNodeInfo> old = new ArrayList<>();                 // boxes that were there before are not the one
+                for (Screen.Item i : sc.items) if (i.editable) old.add(i.node);
+                press(door, false);
+                for (int t = 0; t < 4000 && it == null; t += 150) {              // the real box comes with the next page
+                    nap(150);
+                    sc = read();
+                    if (sc.privateApp != null) return new Done("Not allowed here.", sc);
+                    it = focused(sc);
+                    if (it != null && old.contains(it.node)) it = null;
+                    if (it == null) for (Screen.Item i : sc.items) if (i.editable && !i.secret && !old.contains(i.node)) { it = i; break; }
+                    if (it == null && t > 1200 && keys.ready() && keys.app().equals(sc.pkg)) break;
+                }
+            } else if (search) { it = focused(sc); if (it == null) it = anyField(sc); }
+        }
+        if (it != null && it.secret) return new Done("Not allowed: this field is private. The owner must fill it in.", sc);
+        if (it == null && !(keys.waitReady(400) && keys.app().equals(sc.pkg)))
+            return new Done("No text box is open. Tap the box first, by x and y if it has no words, then call type_text without target.", sc);
+        if (it == null && keys.secret()) return new Done("Not allowed: this field is private. The owner must fill it in.", sc);
+
+        String shows = it == null ? byKeyboard(text) : fill(it, text);
+        if (shows == null) return after("The text did not go in." + how + " Tap the box by x and y, then call type_text without target.");
+        lastTyped = text;
+        typedAt = SystemClock.elapsedRealtime();
+        if (!submit) return after("Typed it." + how);
+        boolean isSearch = search || it != null && looksLikeSearch(it) || keys.isSearch();
+        if (sc.moneyPage && !isSearch) return after("Typed it. Enter was not pressed on a payment page.");
+        nap(150);
+        long before = android.os.SystemClock.uptimeMillis();
+        boolean ok = it != null && it.node.refresh() && it.node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId());
+        if (!ok) ok = keys.enter();
+        else if (isSearch) { for (int t = 0; t < 700 && !s.changedSince(before); t += 70) nap(70); if (!s.changedSince(before)) keys.enter(); }
+        return after((ok ? "Typed it and pressed Enter." : "Typed it, but Enter did not work. Tap the search or send button, or a suggestion.") + how);
+    }
+
+    /** Puts text in a box, first the quick way, then like a finger and a keyboard, then by pasting. Null when nothing worked. */
+    private String fill(Screen.Item it, String text) {
         AccessibilityNodeInfo n = it.node;
-        if (!n.refresh()) return new Done("The field is gone.", read());
+        n.refresh();
         n.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
         Bundle b = new Bundle();
         b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
-        if (!n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b)) return new Done("This field does not accept typing. Tap it first.", sc);
-        lastTyped = text;
-        typedAt = SystemClock.elapsedRealtime();
-        if (!a.optBoolean("submit")) return after("Typed it.");
-        if (sc.moneyPage && !Guard.isSearchField(it.label, it.viewId)) return after("Typed it. Enter was not pressed on a payment page.");
-        nap(120);
+        if (n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b) && holds(n, text, 700)) return text;
+        android.util.Log.i("Ishara", "typing with the keyboard");
+        Rect r = new Rect();
+        n.getBoundsInScreen(r);
+        if (r.intersect(display())) gesture(r.centerX(), r.centerY(), r.centerX(), r.centerY(), 50);
+        if (keys.waitReady(1500) && !keys.secret()) { String now = byKeyboard(text); if (now != null || holds(n, text, 500)) return text; }
+        s.getSystemService(android.content.ClipboardManager.class).setPrimaryClip(android.content.ClipData.newPlainText("", text));
         n.refresh();
-        return after(n.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId())
-                ? "Typed it and pressed Enter." : "Typed it, but Enter did not work. Tap the search or send button.");
+        return n.performAction(AccessibilityNodeInfo.ACTION_PASTE) && holds(n, text, 700) ? text : null;
+    }
+
+    private String byKeyboard(String text) {
+        if (!keys.write(text)) return null;
+        for (int t = 0; t < 600; t += 100) { nap(100); String now = keys.read(); if (now != null && same(now, text)) return now; }
+        return keys.read() == null ? text : null;                  // some boxes never tell what they hold: the screen will show it
+    }
+
+    private static boolean same(String have, String want) { return have.replaceAll("\\s+", " ").trim().contains(want.replaceAll("\\s+", " ").trim()); }
+
+    private static boolean holds(AccessibilityNodeInfo n, String text, int ms) {
+        for (int t = 0; ; t += 80) {
+            if (n.refresh() && !n.isShowingHintText() && same(String.valueOf(n.getText()), text)) return true;
+            if (t >= ms) return false;
+            nap(80);
+        }
+    }
+
+    // ---- learning ---------------------------------------------------------------------------
+
+    private String learn(JSONObject a) {
+        if (!memory.on()) return "The owner has turned learning off.";
+        String[] app = a.optString("app").isEmpty() ? null : findApp(a.optString("app"));
+        if (app == null) { Screen sc = read(); if (sc.privateApp != null || sc.pkg.isEmpty()) return "Say which app."; app = new String[]{sc.pkg, sc.app}; }
+        return lessons.learn(app[0], app[1], a.optString("lesson"));
+    }
+
+    private String routine(JSONObject a) {
+        String name = a.optString("name");
+        switch (a.optString("action")) {
+            case "watch":
+                if (!memory.on()) return "The owner has turned learning off.";
+                watch = new Watch(s, store, name.isEmpty() ? "new job" : name);
+                overlay.notice("Watching. Show me, then say “done”.");
+                return "You are watching now. Say: show me, and tell me when you are done. Do nothing yourself until then.";
+            case "done": {
+                Watch w = watch;
+                watch = null;
+                if (w == null) return "You were not watching.";
+                String r = lessons.saveJob(name.isEmpty() ? w.name : name, w.steps());
+                return r + (r.startsWith("Saved") ? " Steps: " + String.join(", then ", w.steps()) : " Nothing was seen.");
+            }
+            case "save": {
+                if (!memory.on()) return "The owner has turned learning off.";
+                JSONArray s = a.optJSONArray("steps");
+                List<String> l = new ArrayList<>();
+                for (int i = 0; s != null && i < s.length(); i++) l.add(s.optString(i));
+                return lessons.saveJob(name, l);
+            }
+            case "run": {
+                List<String> l = lessons.job(name);
+                return l == null ? "There is no job with that name. The jobs are: " + String.join(", ", lessons.jobs()) : "Carry these out now, one after the other, fitting them to the screen: " + String.join(", then ", l);
+            }
+            case "forget": return lessons.dropJob(name);
+            default: return lessons.jobs().isEmpty() ? "No jobs yet." : "Jobs: " + String.join(", ", lessons.jobs());
+        }
     }
 
     private String scroll(Screen sc, String dir, int times) {
@@ -282,18 +407,9 @@ final class Hands {
     // ---- shortcuts --------------------------------------------------------------------------
 
     private String openApp(String name) {
-        String want = Screen.squash(name).replace(" ", "");
-        if (want.isEmpty()) return "Say which app.";
+        if (Screen.squash(name).isEmpty()) return "Say which app.";
         PackageManager pm = s.getPackageManager();
-        ResolveInfo best = null;
-        int score = 0;
-        for (ResolveInfo r : launchable(pm)) {
-            String l = Screen.squash(r.loadLabel(pm).toString()).replace(" ", "");
-            int v = l.equals(want) ? 100 : l.startsWith(want) ? 80 - Math.min(20, l.length() - want.length())
-                    : l.length() >= 3 && want.startsWith(l) ? 55 : l.contains(want) ? 50
-                    : near(l, want) ? 40 : r.activityInfo.packageName.toLowerCase(Locale.ROOT).contains(want) ? 20 : 0;
-            if (v > score) { score = v; best = r; }
-        }
+        ResolveInfo best = lookUp(name);
         if (best == null) return "No app has that name. The apps are: " + String.join(", ", appNames(s, store));
         String pkg = best.activityInfo.packageName, label = best.loadLabel(pm).toString();
         if (best.activityInfo.name.equals(MainActivity.class.getName())) return "Not allowed: the owner changes Ishara's settings.";
@@ -306,6 +422,28 @@ final class Hands {
             nap(80);
         }
         return r;
+    }
+
+    /** {package, name} of an installed app, or null. */
+    String[] findApp(String name) {
+        ResolveInfo r = lookUp(name);
+        return r == null ? null : new String[]{r.activityInfo.packageName, r.loadLabel(s.getPackageManager()).toString()};
+    }
+
+    private ResolveInfo lookUp(String name) {
+        String want = Screen.squash(name).replace(" ", "");
+        PackageManager pm = s.getPackageManager();
+        ResolveInfo best = null;
+        if (want.isEmpty()) return null;
+        int score = 0;
+        for (ResolveInfo r : launchable(pm)) {
+            String l = Screen.squash(r.loadLabel(pm).toString()).replace(" ", "");
+            int v = l.equals(want) ? 100 : l.startsWith(want) ? 80 - Math.min(20, l.length() - want.length())
+                    : l.length() >= 3 && want.startsWith(l) ? 55 : l.contains(want) ? 50
+                    : near(l, want) ? 40 : r.activityInfo.packageName.toLowerCase(Locale.ROOT).contains(want) ? 20 : 0;
+            if (v > score) { score = v; best = r; }
+        }
+        return best;
     }
 
     private static List<ResolveInfo> launchable(PackageManager pm) {
@@ -375,8 +513,13 @@ final class Hands {
         return "The choices are on the screen. Wait for the owner to say or tap one.";
     }
 
-    private String volume(int percent) {
+    private String volume(int percent, boolean voice) {
         AudioManager m = s.getSystemService(AudioManager.class);
+        if (voice && Route.isOpen()) {                          // the talk in the earphones has a volume of its own
+            int top = m.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL), low = m.getStreamMinVolume(AudioManager.STREAM_VOICE_CALL), p = Math.max(0, Math.min(100, percent));
+            m.setStreamVolume(AudioManager.STREAM_VOICE_CALL, Math.max(low, Math.round(top * p / 100f)), AudioManager.FLAG_SHOW_UI);
+            return "The voice is at " + p + "%.";
+        }
         int max = m.getStreamMaxVolume(AudioManager.STREAM_MUSIC), p = Math.max(0, Math.min(100, percent));
         m.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(max * p / 100f), AudioManager.FLAG_SHOW_UI);
         return "Volume is " + p + "%.";

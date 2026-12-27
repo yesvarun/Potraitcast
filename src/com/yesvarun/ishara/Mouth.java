@@ -31,6 +31,8 @@ final class Mouth {
     private final AudioManager am;
     private final Store store;
     private final Listener out;
+    private final AudioAttributes talking = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
     private final AudioAttributes attributes = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
     private final AudioFocusRequest focus;
@@ -45,7 +47,8 @@ final class Mouth {
 
     private AudioTrack track;                       // touched only by the player thread
     private volatile String place = "";
-    private volatile boolean on = true, hold, cut, soft, moved, active;
+    private volatile boolean on = true, hold, cut, soft, moved, active, headset, inEar;
+    private boolean borrowed;
     private volatile long lostAt, talkingUntil, idleSince;
     private boolean ducked, warned;
     private long written;
@@ -76,6 +79,9 @@ final class Mouth {
 
     boolean isTalking() { return !queue.isEmpty() || SystemClock.elapsedRealtime() < talkingUntil + 250; }
 
+    /** Only the owner's ears get it, so none of it comes back into the microphone. */
+    boolean inEar() { return inEar; }
+
     /** Where the voice comes out, in words, once it has spoken. */
     String place() { return place; }
 
@@ -83,7 +89,7 @@ final class Mouth {
 
     /** Whether another app is playing sound. Ishara's own voice is taken out of the count. */
     static boolean others(AudioManager am, Mouth me) {
-        boolean mine = me != null && (me.active || SystemClock.elapsedRealtime() - me.idleSince < 1200);
+        boolean mine = me != null && !me.headset && (me.active || SystemClock.elapsedRealtime() - me.idleSince < 1200);
         for (AudioPlaybackConfiguration c : am.getActivePlaybackConfigurations()) {
             AudioAttributes a = c.getAudioAttributes();
             if (a.getUsage() != AudioAttributes.USAGE_MEDIA && a.getUsage() != AudioAttributes.USAGE_GAME) continue;
@@ -124,11 +130,18 @@ final class Mouth {
         }
         am.abandonAudioFocusRequest(focus);
         if (track != null) { track.release(); track = null; }
+        giveBack();
         active = false;
         idleSince = SystemClock.elapsedRealtime();
     }
 
+    private void giveBack() { if (borrowed) Route.close(am); borrowed = false; }
+
+    /** The earphones, when talking should go there. */
+    private AudioDeviceInfo ears() { return store.voiceOut() == AUTO || store.voiceOut() == EARPHONES ? Route.headset(am, store) : null; }
+
     private void quietOthers(boolean speaking) {
+        boolean hold = this.hold && !headset;                       // the TV may play on while the talk is in the earphones
         // A video that starts takes the sound over completely. Take the low volume back.
         if (lostAt > 0 && SystemClock.elapsedRealtime() - lostAt > 500) {
             lostAt = 0;
@@ -140,7 +153,11 @@ final class Mouth {
 
     private void open() {
         int min = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
-        track = new AudioTrack.Builder().setAudioAttributes(attributes)
+        AudioDeviceInfo ears = ears();
+        giveBack();
+        borrowed = ears != null && Route.open(am, ears);
+        headset = borrowed;
+        track = new AudioTrack.Builder().setAudioAttributes(headset ? talking : attributes)
                 .setAudioFormat(new AudioFormat.Builder().setSampleRate(RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                         .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                 .setBufferSizeInBytes(Math.max(min * 2, RATE / 3)).build();
@@ -151,6 +168,7 @@ final class Mouth {
     /** The place the owner chose. When it is not connected, Android's own choice is used. */
     private void prefer() {
         moved = false;
+        if (headset) return;                                        // Android sends a call-like voice to the earphones by itself
         AudioDeviceInfo want = null;
         for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) if (kind(d.getType()) == store.voiceOut() && store.voiceOut() != AUTO) { want = d; break; }
         track.setPreferredDevice(want);
@@ -197,7 +215,10 @@ final class Mouth {
         while (at < b.length && on && !cut) {
             if (track != null && track.getState() != AudioTrack.STATE_INITIALIZED) rebuild("lost");
             if (track == null) open();
-            if (moved) prefer();
+            if (moved) {
+                if ((ears() != null) != headset) { moved = false; rebuild("other place"); continue; }
+                prefer();
+            }
             track.setVolume(soft ? 0.2f : 1f);
             if (track.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) { track.play(); active = true; checkVolume(); }
             int n = track.write(b, at, Math.min(PIECE, b.length - at), AudioTrack.WRITE_NON_BLOCKING);
@@ -224,7 +245,7 @@ final class Mouth {
     }
 
     private void checkVolume() {
-        if (am.isVolumeFixed()) return;
+        if (am.isVolumeFixed() || headset) return;
         int v = am.getStreamVolume(AudioManager.STREAM_MUSIC);
         if (v > 0) { warned = false; return; }
         if (!warned) { warned = true; out.silent("Media volume is at 0, so you cannot hear me. Press volume up."); }
@@ -233,9 +254,10 @@ final class Mouth {
     private void where() {
         AudioDeviceInfo d = track == null ? null : track.getRoutedDevice();
         if (d == null) return;
+        inEar = kind(d.getType()) == EARPHONES;
         int k = kind(d.getType()), max = Math.max(1, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
         String p = (k == SPEAKER ? "phone speaker" : k == TV ? "TV" : k == EARPHONES ? "earphones" : "other output")
-                + (am.isVolumeFixed() ? "" : ", volume " + am.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / max + "%");
+                + (am.isVolumeFixed() || headset ? "" : ", volume " + am.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / max + "%");
         if (!p.equals(place)) Log.i("Ishara", "voice on " + p);
         place = p;
     }

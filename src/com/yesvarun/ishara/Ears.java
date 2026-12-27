@@ -10,7 +10,6 @@ import android.media.AudioRecordingConfiguration;
 import android.media.MediaRecorder;
 import android.media.audiofx.AcousticEchoCanceler;
 import android.media.audiofx.NoiseSuppressor;
-import android.os.Build;
 import android.os.Process;
 import android.os.SystemClock;
 import android.util.Log;
@@ -36,7 +35,12 @@ final class Ears {
     private final Store store;
     private final Boost boost = new Boost();
     private volatile boolean again;
-    private boolean borrowed, others;
+    private boolean borrowed, others, told;
+    private final android.media.AudioDeviceCallback devices = new android.media.AudioDeviceCallback() {
+        @Override public void onAudioDevicesAdded(AudioDeviceInfo[] d) { changedAt = SystemClock.elapsedRealtime(); }
+        @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] d) { changedAt = SystemClock.elapsedRealtime(); }
+    };
+    private volatile long changedAt;
     private long askedAt;
 
     Ears(Context c, Mouth m, Store s, Listener l) { am = c.getSystemService(AudioManager.class); mouth = m; store = s; out = l; }
@@ -44,21 +48,16 @@ final class Ears {
     /** The owner chose another microphone. */
     void reopen() { again = true; }
 
-    /** Bluetooth earphones only open their microphone when they are asked for as a headset. */
+    /** Opens the earphones for talking when they should be used, and closes them when not. */
     private void headset() {
-        if (Build.VERSION.SDK_INT < 31) return;
-        if (!store.earphoneMic()) { release(); return; }
-        for (AudioDeviceInfo d : am.getAvailableCommunicationDevices()) {
-            int t = d.getType();
-            if (t != AudioDeviceInfo.TYPE_BLE_HEADSET && t != AudioDeviceInfo.TYPE_BLUETOOTH_SCO && t != AudioDeviceInfo.TYPE_USB_HEADSET && t != AudioDeviceInfo.TYPE_WIRED_HEADSET) continue;
-            borrowed = am.setCommunicationDevice(d);
-            Log.i("Ishara", "earphone microphone " + borrowed);
-            if (borrowed) { SystemClock.sleep(900); return; }
-        }
-        out.notice("No earphones with a microphone are connected. Using the phone's microphone.");
+        release();
+        AudioDeviceInfo d = Route.headset(am, store);
+        if (d == null) { if (store.earphoneMic()) out.notice("No earphones with a microphone are connected. Using the phone's microphone."); return; }
+        borrowed = Route.open(am, d);
+        if (borrowed && !told && Route.tv(am) && Route.music(am) == Mouth.EARPHONES) { told = true; out.notice("Songs still play in the earphones. Say “sound check” to send them to the TV."); }
     }
 
-    private void release() { if (borrowed && Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice(); borrowed = false; }
+    private void release() { if (borrowed) Route.close(am); borrowed = false; }
 
     private void prefer(AudioRecord r) {
         if (!borrowed) return;
@@ -67,8 +66,8 @@ final class Ears {
             if (t == AudioDeviceInfo.TYPE_BLE_HEADSET || t == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) { r.setPreferredDevice(d); return; }
         }
     }
-    void start() { thread.start(); }
-    void close() { on = false; }
+    void start() { am.registerAudioDeviceCallback(devices, new android.os.Handler(android.os.Looper.getMainLooper())); thread.start(); }
+    void close() { on = false; am.unregisterAudioDeviceCallback(devices); }
 
     @SuppressLint("MissingPermission")
     private AudioRecord open() {
@@ -140,7 +139,12 @@ final class Ears {
                 out.sound(silence);                             // a phone call is nobody's business
                 continue;
             }
-            double own = mouth.loudness();
+            // Earphones or a TV came or went: use the right microphone from here on.
+            if (changedAt > 0 && SystemClock.elapsedRealtime() - changedAt > 1500) {
+                changedAt = 0;
+                if ((Route.headset(am, store) != null) != borrowed) { again = true; mouth.choose(); }
+            }
+            double own = mouth.inEar() ? 0 : mouth.loudness();
             if (SystemClock.elapsedRealtime() - askedAt > 250) { others = Mouth.others(am, mouth); askedAt = SystemClock.elapsedRealtime(); }
             boolean other = own < 60 && others, before = gate.isOpen();
             boolean speech = own >= 60 || other ? before : rms > Math.max(140, gate.noise() * 2.6);

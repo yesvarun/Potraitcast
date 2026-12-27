@@ -79,6 +79,12 @@ public final class MainActivity extends Activity {
         if (i.hasExtra("lang")) store.language(i.getIntExtra("lang", 0));
         if (i.hasExtra("break_voice") && IsharaService.live != null) IsharaService.live.breakVoiceForTest();
         if (i.hasExtra("private")) store.setPrivate(i.getStringExtra("private"), true);
+        if (i.hasExtra("wake")) { store.wake(i.getIntExtra("wake", 0)); if (IsharaService.live != null) IsharaService.live.wakeChanged(); }
+        if (i.hasExtra("hear")) new Thread(() -> {
+            for (String f : i.getStringExtra("hear").split(",")) try {
+                android.util.Log.i("IsharaTest", "HEARD " + f + " " + Wake.test(this, java.nio.file.Files.readAllBytes(new java.io.File(getFilesDir(), f).toPath())));
+            } catch (Exception | LinkageError e) { android.util.Log.e("IsharaTest", "HEARD " + f + " error", e); }
+        }).start();
         if (i.hasExtra("cmd") && IsharaService.live != null) {
             if (!i.hasExtra("stay")) moveTaskToBack(true);
             String cmd = i.getStringExtra("cmd");
@@ -158,6 +164,9 @@ public final class MainActivity extends Activity {
             if (starting) moveTaskToBack(true);
         });
         c.addView(text("Or tap the blue button in any app. It hears you all the time, also while it works. Tap again to stop.", 14, soft, false), below(10));
+        toggle(c, "Start when I say “Hello Ishara”", store.wake() == 1 && !store.asleep(), on -> { store.wake(on ? 1 : 2); store.asleep(false); if (isOn()) IsharaService.live.wakeChanged(); });
+        note(c, "Or ਸੁਣ ਇਸ਼ਾਰਾ, सुनो इशारा. The microphone stays open while the screen is on, uses some battery, and is only checked on this phone.");
+        row(c, "What you can say", "", v -> new AlertDialog.Builder(this).setTitle("What you can say").setMessage(Controls.COMMANDS).setPositiveButton("Close", null).show());
         c.addView(text("It answers in", 14, soft, false), below(16));
         LinearLayout row = new LinearLayout(this);
         for (int i = 0; i < 4; i++) {
@@ -203,6 +212,10 @@ public final class MainActivity extends Activity {
 
     private void sound() {
         LinearLayout c = card("Voice and hearing");
+        toggle(c, "Talk in earphones, music on TV", store.split(), on -> { store.split(on); if (isOn()) IsharaService.live.soundChanged(); });
+        note(c, "When Bluetooth earphones and a TV are both connected.");
+        row(c, "Sound check", "", v -> new AlertDialog.Builder(this).setTitle("Sound check").setMessage(Route.describe(this, store) + "\n\nSongs still in the earphones? " + Route.HOW)
+                .setPositiveButton("Bluetooth settings", (d, w) -> startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS))).setNegativeButton("Close", null).show());
         String[] places = {"Automatic", "Phone speaker", "TV", "Earphones"};
         row(c, "Voice comes from", places[store.voiceOut()], v -> pick("Voice comes from", new String[]{"Automatic: same as your videos", "Phone speaker", "TV", "Earphones"},
                 store.voiceOut(), i -> { store.voiceOut(i); if (isOn()) IsharaService.live.soundChanged(); testVoice(); }));
@@ -248,7 +261,25 @@ public final class MainActivity extends Activity {
         List<String> f = memory.facts();
         List<Memory.Habit> h = memory.habits(20);
         note(c, "Kept only on this phone, and sent to Gemini when you start talking. Say \"remember that…\" or \"forget that…\". Messages, screens and passwords are never kept.");
+        List<Lessons.Entry> t = new Lessons(this).all();
+        row(c, "What you taught it", t.size() + "", v -> taughtDialog());
         if (f.size() + h.size() > 0) row(c, "What it knows", f.size() + h.size() + "", v -> memoryDialog());
+    }
+
+    private void taughtDialog() {
+        List<Lessons.Entry> t = new Lessons(this).all();
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("What you taught it").setPositiveButton("Close", null);
+        if (t.isEmpty()) { b.setMessage("Nothing yet. While talking, say “Watch me, this is called…”, do it by hand and say “Done”. Or correct it: “In Blinkit, search is the top bar.”").show(); return; }
+        String[] l = new String[t.size()];
+        for (int i = 0; i < l.length; i++) l[i] = t.get(i).text;
+        b.setItems(l, (d, i) -> new AlertDialog.Builder(this).setMessage("Forget this?\n\n" + l[i]).setPositiveButton("Forget", (x, w) -> { t.get(i).drop.run(); build(); }).setNegativeButton("Keep", null).show()).show();
+    }
+
+    /** What happened last, to send along when something goes wrong. */
+    private void stepsDialog() {
+        String s = Journal.read(this);
+        new AlertDialog.Builder(this).setTitle("Last steps").setMessage(s.isEmpty() ? "Nothing yet." : s).setPositiveButton("Close", null)
+                .setNeutralButton("Copy", (d, w) -> { getSystemService(android.content.ClipboardManager.class).setPrimaryClip(android.content.ClipData.newPlainText("Ishara", "Ishara " + BuildConfig.VERSION_NAME + "\n" + s)); toast("Copied. Check it for private names before you send it."); }).show();
     }
 
     private void memoryDialog() {
@@ -258,7 +289,7 @@ public final class MainActivity extends Activity {
             if (i >= facts.size()) return;
             new AlertDialog.Builder(this).setMessage("Forget this?\n\n" + facts.get(i)).setPositiveButton("Forget", (x, w) -> { memory.drop(facts.get(i)); build(); })
                     .setNegativeButton("Keep", null).show();
-        }).setPositiveButton("Close", null).setNegativeButton("Forget everything", (d, w) -> { memory.clear(); toast("Everything is forgotten."); build(); }).show();
+        }).setPositiveButton("Close", null).setNegativeButton("Forget everything", (d, w) -> { memory.clear(); new Lessons(this).clear(); toast("Everything is forgotten."); build(); }).show();
     }
 
     private void settings() {
@@ -272,6 +303,7 @@ public final class MainActivity extends Activity {
         note(c, "Better at long jobs, a little slower to act.");
         toggle(c, "Floating button", store.bubble(), on -> { store.bubble(on); if (isOn()) IsharaService.live.bubbleSetting(); });
         note(c, "When off, use the Ishara tile in Quick Settings. It still shows while listening.");
+        row(c, "Something went wrong? Last steps", "", v -> stepsDialog());
     }
 
     private void keyCard() {
@@ -298,6 +330,7 @@ public final class MainActivity extends Activity {
         c.addView(text("From the first tap on the blue button until the second, everything the microphone picks up and the live picture of your "
                 + "screen go to Google with your key. That includes other people talking nearby. With a free key, Google may use it to improve its "
                 + "products. With a paid key it does not. After the second tap nothing is sent.\n\n"
+                + "“Hello Ishara” is recognised on the phone itself, with Vosk. That sound is not kept or sent, except the last three seconds when you call.\n\n"
                 + "Private apps show as a black screen. Ishara acts without asking, except for money. It can make mistakes, so watch what it sends.",
                 15, soft, false), below(4));
     }
