@@ -50,6 +50,7 @@ final class LiveSession {
     }
 
     private static final String PATH = "/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
+    private volatile boolean agreedDeep;                        // as this conversation was set up, also if the owner changes it meanwhile
     private static final int KEEP = 160;                        // about 5 seconds of voice while connecting
 
     private final Store store;
@@ -98,7 +99,7 @@ final class LiveSession {
 
     private synchronized String setup() {
         try {
-            boolean deep = store.deep();
+            boolean deep = agreedDeep = store.deep();
             JSONArray tools = new JSONArray(Prompt.TOOLS);
             for (int i = 0; i < tools.length(); i++) tools.getJSONObject(i).put("behavior", "NON_BLOCKING");   // it can hear and talk while it works
             JSONObject gen = new JSONObject().put("responseModalities", new JSONArray().put("AUDIO"));
@@ -301,7 +302,7 @@ final class LiveSession {
             JSONObject r = new JSONObject().put("result", result);
             if (!screen.isEmpty()) r.put("screen", screen);
             JSONObject answer = new JSONObject().put("id", call.id).put("name", call.name).put("response", r);
-            if (!store.deep()) answer.put("scheduling", "WHEN_IDLE");       // carry on as soon as the sentence is out
+            if (!agreedDeep) answer.put("scheduling", "WHEN_IDLE");       // carry on as soon as the sentence is out
             String s = new JSONObject().put("toolResponse", new JSONObject().put("functionResponses", new JSONArray().put(answer))).toString();
             int me;
             synchronized (this) {

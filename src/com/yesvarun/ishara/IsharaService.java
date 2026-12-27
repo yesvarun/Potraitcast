@@ -138,7 +138,7 @@ public final class IsharaService extends AccessibilityService {
     private void offerWake() {
         if (live != this || talk != null || store.wake() != 0 || store.apiKey().isEmpty() || overlay.isAsking()) return;
         overlay.offer("Start by voice?\n\nSay “Hello Ishara” and it listens, without a tap. For this the phone's microphone stays open while the screen is on. "
-                + "That sound is only checked on this phone and is not kept or sent.", "No", "Yes", a -> {
+                + "That sound is only checked on this phone. Nothing is sent until you say it.", "No", "Yes", a -> {
             if (a != Overlay.YES && a != Overlay.NO) return;
             store.wake(a == Overlay.YES ? 1 : 2);
             wakeChanged();

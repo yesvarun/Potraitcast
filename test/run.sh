@@ -121,9 +121,9 @@ task quiet; ok "stops listening when told" 'saw "talk over" 1 30'; sleep 3
 adb shell input keyevent HOME; n=$(log | grep -c "^ready ms="); adb shell input tap $(at BUBBLE); saw "^ready ms=" $n 40; sleep 1
 ok "uses it the next time, once" 'task learned'
 ok "watches instead of acting" 'task watch'; shot 21-watching
-adb shell am start -W -n $P/.TestActivity >/dev/null; sleep 2; adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml > u.xml
-mid() { python3 -c "import re,sys;m=re.search(r'(?:text|hint)=\"%s\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]'%sys.argv[1],open('u.xml').read());a=list(map(int,m.groups()));print((a[0]+a[2])//2,(a[1]+a[3])//2)" "$1"; }
-adb shell input tap $(mid "Next page"); sleep 1; adb shell input tap $(mid "Message"); sleep 1; adb shell input text secretword; sleep 1; adb shell input keyevent BACK; sleep 1
+adb shell am start -W -n $P/.TestActivity >/dev/null; sleep 2
+spot() { log | grep "^$1 " | tail -1 | cut -d" " -f2-; }
+adb shell input tap $(spot NEXTAT); sleep 1; adb shell input tap $(spot MSGAT); sleep 1; adb shell input text secretword; sleep 1; adb shell input keyevent BACK; sleep 1
 ok "saves what it was shown, without the typed words" 'task watched'
 ok "offers another way after two failures" 'task fails'
 ok "all of Ishara can be set by voice" 'task controls'; sleep 1.5; shot 22-allow; adb shell input tap $(at NO); sleep 1
@@ -140,8 +140,8 @@ for k, (l, t) in S.items():
     gTTS(t, lang=l, tld='co.in').save(k + '.mp3')
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', k + '.mp3', '-af', 'adelay=900,apad=pad_dur=2', '-ar', '16000', '-ac', '1', '-f', 's16le', k + '.raw'], check=True)
 PY
-L=; for f in yes1 yes2 yes3 yes4 no1 no2 no3 no4 no5; do adb push $f.raw /data/local/tmp/ >/dev/null; adb shell "chmod 644 /data/local/tmp/$f.raw; run-as $P cp /data/local/tmp/$f.raw files/$f.raw"; L=$L,$f.raw; done
-adb shell am start -W -n $P/.MainActivity --es hear ${L#,} >/dev/null; saw "^HEARD no5" 0 240; log | grep "^HEARD"
+L=; for f in yes1 yes2 yes3 yes4 no1 no2 no3 no4 no5; do adb push $f.raw /data/local/tmp/ >/dev/null; adb shell "chmod 644 /data/local/tmp/$f.raw; run-as $P mkdir -p files; cat /data/local/tmp/$f.raw | run-as $P sh -c 'cat > files/$f.raw'"; L=$L,$f.raw; done
+adb shell am start -W -n $P/.MainActivity --es hear ${L#,} >/dev/null; saw "^HEARD no5" 0 240; log | grep -A3 "^HEARD"
 ok "hears its name in Hindi, Punjabi and English" '[ "$(log | grep -c "^HEARD yes.*true")" = 4 ]'
 ok "and nothing else" '[ "$(log | grep -c "^HEARD no.*false")" = 5 ]'
 adb shell am start -W -n $P/.MainActivity --ei wake 0 >/dev/null; adb shell input keyevent HOME; sleep 1; n=$(log | grep -c "^ready ms="); adb shell input tap $(at BUBBLE); saw "^ready ms=" $n 40; adb shell input tap $(at BUBBLE); sleep 4; shot 24-askwake

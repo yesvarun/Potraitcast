@@ -37,6 +37,10 @@ public final class TestActivity extends Activity {
         setContentView(l);
         next.post(() -> {
             int[] at = new int[2];
+            msg.getLocationOnScreen(at);
+            Log.i("IsharaTest", "MSGAT " + (at[0] + msg.getWidth() / 2) + " " + (at[1] + msg.getHeight() / 2));
+            next.getLocationOnScreen(at);
+            Log.i("IsharaTest", "NEXTAT " + (at[0] + next.getWidth() / 2) + " " + (at[1] + next.getHeight() / 2));
             next.getLocationOnScreen(at);
             android.graphics.Rect d = getWindowManager().getMaximumWindowMetrics().getBounds();
             Log.i("IsharaTest", "NEXTXY " + 1000 * (at[0] + next.getWidth() / 2) / d.width() + " " + 1000 * (at[1] + next.getHeight() / 2) / d.height());
