@@ -246,7 +246,7 @@ You are Aladin, chief of staff. The book is written. Now make its first pages fo
         try { offer.get(100, TimeUnit.SECONDS); } catch (Exception e) { Log.i("Ishara", "the offer comes later"); }
         if (o.stop) return;
         o.report = r;
-        o.brief = Screen.cut(size + (ready < o.chapters.size() ? ". " + (o.chapters.size() - ready) + " are still missing" : "") + ". " + r.optString("short"), 220);
-        team.finish(o, Team.DONE, Report.plain(r) + "\n\n" + size + (ready < o.chapters.size() ? ".\n" + (o.chapters.size() - ready) + " chapters are not written yet, mostly because the free limit for today is used up. Open the order later and tap “Write the missing chapters”." : "."));
+        o.brief = Screen.cut(size + (ready < o.chapters.size() ? ", " + Team.Order.left(o.chapters.size() - ready) + " still missing" : "") + ". " + r.optString("short"), 220);
+        team.finish(o, Team.DONE, Report.plain(r) + "\n\n" + size + (ready < o.chapters.size() ? ".\nStill missing: " + Team.Order.left(o.chapters.size() - ready) + ", mostly because the free limit for today is used up. Open the order later and tap “Write the missing chapters”." : "."));
     }
 }

@@ -75,6 +75,7 @@ final class Team {
         /** A whole book, chapter by chapter. */
         boolean book;
         final List<Book.Chapter> chapters = new CopyOnWriteArrayList<>();
+        static String left(int n) { return n == 1 ? "1 chapter" : n + " chapters"; }
         int written() { int n = 0; for (Book.Chapter c : chapters) if (c.done) n++; return n; }
         String whole() { return text + (answers.isEmpty() ? "" : "\n\nThe owner's answers to your questions. They count more than anything you would assume:\n" + answers) + (known.isEmpty() ? "" : "\n\nAlready found out before, for this same owner:\n" + known); }
         final java.util.concurrent.atomic.AtomicInteger pages = new java.util.concurrent.atomic.AtomicInteger();
@@ -87,7 +88,7 @@ final class Team {
         int finished() { int n = 0; for (Helper h : helpers) if (h.over()) n++; return n; }
         String now() {
             if (state == ASKING) return "Aladin has questions for you";
-            if (state == DONE) return chapters.isEmpty() || written() == chapters.size() ? "Done" : "Done, " + (chapters.size() - written()) + " chapters missing";
+            if (state == DONE) return chapters.isEmpty() || written() == chapters.size() ? "Done" : "Done, " + left(chapters.size() - written()) + " missing";
             if (state == FAILED) return "Not finished";
             if (state == STOPPED) return "Stopped";
             if (!chapters.isEmpty()) return written() == chapters.size() ? "Aladin is writing the first pages" : written() + " of " + chapters.size() + " chapters ready" + (pages.get() == 0 ? "" : ", " + pages.get() + " pages read");
