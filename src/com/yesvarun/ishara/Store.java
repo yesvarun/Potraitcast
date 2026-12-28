@@ -135,6 +135,11 @@ final class Store {
     boolean deepWork() { return p.getBoolean("deep_work", true); }
     void deepWork(boolean b) { p.edit().putBoolean("deep_work", b).apply(); }
 
+    /** Sites where the owner signed in himself. Only their names are kept here. */
+    Set<String> signedIn() { return new java.util.TreeSet<>(p.getStringSet("signed_in", new HashSet<>())); }
+    void signedIn(String site) { Set<String> s = signedIn(); s.add(site); p.edit().putStringSet("signed_in", s).apply(); }
+    void signedOut() { p.edit().remove("signed_in").apply(); }
+
     /** "Hello Ishara": 0 not asked yet, 1 yes, 2 no. */
     int wake() { return p.getInt("wake", 0); }
     void wake(int v) { p.edit().putInt("wake", v).apply(); }

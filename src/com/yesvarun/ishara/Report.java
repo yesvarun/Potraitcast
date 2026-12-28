@@ -22,7 +22,7 @@ final class Report {
 "more":{"type":"ARRAY","items":{"type":"OBJECT","properties":{"work":{"type":"STRING"},"job":{"type":"STRING"},"needs_phone":{"type":"BOOLEAN"},"app":{"type":"STRING"}},"required":["work","job","needs_phone"]}},
 "headline":{"type":"STRING"},"short":{"type":"STRING"},
 "blocks":{"type":"ARRAY","items":{"type":"OBJECT","properties":{
-"type":{"type":"STRING","enum":["text","points","steps","table","bars","line","cards","number","picture","quote","warning"]},
+"type":{"type":"STRING","enum":["text","points","steps","table","bars","line","cards","actions","number","picture","quote","warning"]},
 "title":{"type":"STRING"},"text":{"type":"STRING"},"picture":{"type":"STRING"},"unit":{"type":"STRING"},
 "items":{"type":"ARRAY","items":{"type":"OBJECT","properties":{"title":{"type":"STRING"},"text":{"type":"STRING"},"price":{"type":"STRING"},"badge":{"type":"STRING"},"picture":{"type":"STRING"},"source":{"type":"STRING"}}}},
 "columns":{"type":"ARRAY","items":{"type":"STRING"}},
@@ -38,11 +38,23 @@ How to build the report
   table: compare several things by the same questions; "columns" and "rows", at most four columns, short cells.
   bars: compare numbers of one kind; "points" with label and value, and "unit" such as ₹ or km. line: how one number changes over time; points in order.
   cards: products, places, films or people; "items" with title, text, price, badge ("Cheapest", "Best"), picture and source.
+  actions: things to do now on a page; "items" with "title" (such as "Book this room"), "text" with date, price and what to have ready, and "source", the page that a big button opens.
   number: one figure that matters; "text" is the figure, "title" says what it is. picture: "picture" and a caption in "text". quote: words somebody really said. warning: what the owner must watch out for.
 - Use a table or bars whenever there are three or more comparable numbers. Use a picture where seeing helps. Never use a form just for decoration.
 - Pictures only by their number, such as P2, from the list. Sources only by their number: write [S3] straight after a fact in any text, or S3 in "source". Never write a web address and never make up a number.
 - Every figure in a table or chart must stand in the helpers' work.
 """;
+
+    static final String FULL = """
+
+This owner wants a complete study, not a summary
+- Ten to twenty blocks. Go through his answers and the facts the report must contain, and give each its own place. Begin with the answer and the total cost, then every part in full: all options with price, rating and place in tables or cards (eight to fifteen, not three), free seats or stock, timings, tickets, rules, food, weather, risks, a plan by day and hour, and the costs added up.
+- Leave no useful figure from the helpers' work out. A table may have five columns here.
+- End with "actions" for the best choices, when there are pages for them.
+""";
+
+    /** The report as text that still names its sources, for Aladin himself. */
+    static String cited(JSONObject r) { return r.toString().replaceAll("\"(type|title|text|items|cells|rows|columns|points|label|value|blocks|unit|short|badge|picture)\":", "").replaceAll("[{}\\[\\]\"]+", " ").replace("\\n", " ").replaceAll("\\s+", " "); }
 
     private static JSONArray list(JSONObject o, String k) { JSONArray a = o == null ? null : o.optJSONArray(k); return a == null ? new JSONArray() : a; }
 
@@ -207,6 +219,15 @@ How to build the report
                     }
                     s.append("</div>");
                     break;
+                case "actions":
+                    s.append(h).append(t);
+                    for (int k = 0; k < it.length(); k++) {
+                        JSONObject y = it.optJSONObject(k);
+                        if (y == null) continue;
+                        String b2 = link(y.optString("source"), o, "Open the page", "btn");
+                        s.append("<div class='act'><h3>").append(rich(y.optString("title"), o)).append("</h3>").append(y.optString("price").isEmpty() ? "" : "<div class='price'>" + rich(y.optString("price"), o) + "</div>").append(y.optString("text").isEmpty() ? "" : "<p>" + rich(y.optString("text"), o) + "</p>").append(b2).append("</div>");
+                    }
+                    break;
                 case "number": s.append("<div class='num'>").append(rich(text, o)).append("</div>").append(title.isEmpty() ? "" : "<div class='of'>" + rich(title, o) + "</div>"); break;
                 case "picture": { String p = picture(x.optString("picture"), o); if (!p.isEmpty()) s.append(h).append("<figure>").append(p).append(text.isEmpty() ? "" : "<figcaption>" + rich(text, o) + "</figcaption>").append("</figure>"); break; }
                 case "quote": s.append("<blockquote>").append(rich(text, o)).append(title.isEmpty() ? "" : "<cite>" + rich(title, o) + "</cite>").append("</blockquote>"); break;
@@ -240,6 +261,7 @@ How to build the report
             + "svg{width:100%;height:auto;display:block}.ln{fill:none;stroke:var(--accent);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}.base{stroke:var(--track);stroke-width:1.5}circle{fill:var(--accent)}svg text{fill:var(--ink);font-size:13px;font-weight:700}svg .ax{fill:var(--soft);font-weight:400;font-size:12px}"
             + ".cards{display:grid;gap:14px}.card{background:var(--card);border-radius:18px;overflow:hidden}.card img{border-radius:0;margin:0;max-height:240px}.in{padding:14px 16px 16px}.badge{display:inline-block;background:var(--goldbg);color:var(--gold);font-size:14px;font-weight:700;padding:3px 10px;border-radius:10px;margin-bottom:8px}.price{font-size:20px;font-weight:700;color:var(--accent)}li .price{font-size:17px}"
             + "a{color:var(--accent)}a.go{display:inline-block;margin-top:10px;font-weight:700;text-decoration:none;padding:6px 0}a.src{display:inline-block;min-width:20px;text-align:center;font-size:12px;line-height:18px;border-radius:9px;background:var(--track);color:var(--accent);text-decoration:none;margin-left:4px;padding:0 5px;vertical-align:2px;font-weight:700}"
+            + ".act{background:var(--card);border-radius:18px;padding:14px 16px 16px;margin-top:12px}a.btn{display:block;text-align:center;margin-top:12px;font-weight:700;text-decoration:none;padding:12px;border-radius:14px;background:var(--accent);color:var(--bg)}"
             + ".num{font-size:46px;line-height:1.1;font-weight:700;color:var(--accent);letter-spacing:-.02em}.of{color:var(--soft);margin-top:4px}blockquote{margin:0;font-size:20px;line-height:1.45}cite{display:block;font-style:normal;font-size:15px;color:var(--soft);margin-top:8px}"
             + ".warn{background:var(--warnbg);color:var(--warn);border-radius:16px;padding:14px 16px}.warn h2{font-size:18px;margin-bottom:4px}.foot{font-size:15px}.foot ol{margin:0;padding-left:26px}.foot li{margin-bottom:8px}footer{color:var(--soft);font-size:14px;margin-top:30px}"
             + "@media print{section,.card,li{break-inside:avoid}body{padding:0}}";

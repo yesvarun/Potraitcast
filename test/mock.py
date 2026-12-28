@@ -207,6 +207,15 @@ class Plan(http.server.BaseHTTPRequestHandler):
             body = '<p>Nothing useful stands here, only words about the weather and the road and the evening.</p>' * 12 + ('<p>The ashirvaad atta bag of 5 kg costs ₹%d in shop number %d.</p>' % (200 + n, n)) + '<p>More words that nobody needs, about shoes and lamps and rivers.</p>' * 12
             d = ('<html><head><title>Shop %d</title></head><body>%s</body></html>' % (n, body if n % 5 else '<div id=x></div><script>document.getElementById("x").innerHTML=%s</script>' % json.dumps(body))).encode()
             self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(d))); self.end_headers(); self.wfile.write(d); return
+        if self.path == '/added': log('ADDED')
+        if self.path.startswith(('/member', '/account')):       # a shop with a login; prices for members, and the owner's own page
+            ok = 'session=yes' in (self.headers.get('Cookie') or ''); log('MEMBER %s signed=%s' % (self.path, ok))
+            body = ('<p>SECRET ORDER of the owner</p>' if self.path.startswith('/account') else '<p>Your member price is ₹199 today.</p><a href="/account/orders">My orders</a> <button onclick="fetch(\'/added\')">Add to cart</button> <button onclick="document.getElementById(\'o\').innerText=\'Weight 5 kg each\'">Show details</button><input name="comment" placeholder="Your comment"><p id=o></p>') if ok else '''<style>*{margin:0}input,button{display:block;box-sizing:border-box;width:100%;height:110px;font-size:20px}</style><form method=post action=/login><input type=text name=user placeholder="Email" autocomplete=username><input type=password name=pass placeholder="Password" autocomplete=current-password><button>Go</button></form>'''
+            d = ('<html><head><meta name=viewport content="width=device-width,initial-scale=1"><title>Member shop</title></head><body>' + body + '<p>A page with enough words to be read by the helper of the team, and nothing more than that.</p></body></html>').encode()
+            self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(d))); self.end_headers(); self.wfile.write(d); return
+        if self.path.startswith('/trains'):       # like the real ticket sites: grey bars for five seconds, then the seats
+            d = '''<html><head><title>Train seats page</title></head><body><h1>Bathinda to Amritsar, 15 January, all trains of the day with seats</h1><div id=l>%s</div><script>setTimeout(function(){document.getElementById('l').innerHTML='<p>12482 Intercity 3A &#8377;565 AVL 38 Available</p>'},5000)</script></body></html>''' % ('<div class="Skeleton_bar" style="height:40px;width:300px;background:#ddd;margin:9px"></div>' * 6)
+            d = d.encode(); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(d))); self.end_headers(); self.wfile.write(d); return
         if self.path.startswith('/lively'):      # a shop that only shows its prices when a browser runs it
             d = ('''<html><head><title>Lively shop</title><meta property="og:image" content="http://127.0.0.1:8081/pic.png"></head><body><h1>Lively shop</h1><form onsubmit="go();return false"><input id=q placeholder="Search products"></form><input type=password placeholder="Your password">
 <button onclick="document.getElementById('o').innerText='Weight per bag: 5 kg, price per kilo ₹45, delivery tomorrow before noon'">Show details</button><button>Pay ₹225 now</button><p id=o></p><p>A page with enough words to be read by the helper of the team, so that it counts as loaded.</p>
@@ -220,14 +229,30 @@ class Plan(http.server.BaseHTTPRequestHandler):
             if 'You study the apps' in rules:
                 l = re.findall(r'\n(\d+)\. ([^\n]+) \(([^)\n]+)\)', t); log('STUDY %d apps' % len(l))
                 return self.say({'apps': [{'number': int(n), 'kind': 'shopping' if 'Shop' in a else 'browser' if 'chrome' in p else 'maps' if 'maps' in p else 'video' if 'youtube' in p else 'tools', 'good': 'Prices and stock of the test shop.' if 'Shop' in a else 'Good for ' + a, 'link': 'https://www.youtube.com/results?search_query={q}' if 'youtube' in p else 'https://wrong.example/{q}'} for n, a, p in l]})
+            if 'before your team starts, you ask' in rules.lower():
+                log('TEAM asks first'); 
+                if 'FORMTEAM' not in t: return self.say({'title': '', 'questions': []})
+                return self.say({'title': 'Amritsar trip', 'intro': 'ਪਹਿਲਾਂ ਕੁਝ ਗੱਲਾਂ ਦੱਸੋ, ਫਿਰ ਟੀਮ ਕੰਮ ਸ਼ੁਰੂ ਕਰੇਗੀ।', 'questions': [{'ask': 'ਨਾਲ ਕੌਣ ਜਾਵੇਗਾ?', 'type': 'one', 'options': ['ਮੈਂ ਇਕੱਲਾ', 'ਪਤੀ-ਪਤਨੀ', 'ਪਰਿਵਾਰ ਤੇ ਬੱਚੇ', 'ਦੋਸਤ']}, {'ask': 'ਕਦੋਂ ਜਾਣਾ ਹੈ?', 'type': 'date'}, {'ask': 'ਕਿਹੜੀ ਜਾਣਕਾਰੀ ਚਾਹੀਦੀ ਹੈ?', 'why': 'ਰਿਪੋਰਟ ਇਸੇ ਉੱਤੇ ਬਣੇਗੀ', 'type': 'many', 'options': ['ਹੋਟਲਾਂ ਦੇ ਰੇਟ', 'ਰੇਲ ਦੀਆਂ ਖਾਲੀ ਸੀਟਾਂ', 'ਟੋਲ ਤੇ FASTag', 'ਖਾਣਾ', 'ਮੌਸਮ']}, {'ask': 'ਕੁੱਲ ਬਜਟ ਕਿੰਨਾ ਹੈ?', 'type': 'number'}]})
+            if 'now you offer to carry it through' in rules.lower():
+                log('TEAM offers')
+                if 'FORMTEAM' not in t: return self.say({'todo': [], 'questions': []})
+                s = re.search(r'S\d+', t.split('Your report:')[1]); return self.say({'intro': 'ਦੱਸੋ, ਕੀ ਕੀ ਤਿਆਰ ਕਰਾਂ।', 'todo': [{'title': 'ਰੇਲ ਦੀ ਟਿਕਟ ਤਿਆਰ ਕਰੋ', 'text': '15 ਜਨਵਰੀ, 3A, ₹565, 38 ਸੀਟਾਂ ਖਾਲੀ।', 'link': s.group(0) if s else ''}, {'title': 'FASTag ਦਾ ਬੈਲੇਂਸ ਵੇਖੋ', 'text': 'ਰਾਹ ਵਿੱਚ ਦੋ ਟੋਲ ਹਨ।'}], 'questions': [{'ask': 'ਕਿਹੜੀ ਕਲਾਸ?', 'type': 'one', 'options': ['Sleeper', '3A', '2A']}]})
             if 'You never do the work yourself' in rules:
                 log('TEAM plan apps=%s deep=%s' % ('Ishara Test Shop [shopping] Prices and stock' in t, 'wants depth' in rules)); T['checks'] = 0
+                if 'things marked do brought to their last step' in t.lower(): return self.say({'title': 'Ticket ready', 'mood': 'travel', 'note': 'Getting the ticket ready.', 'must': ['price now'], 'pieces': [{'work': 'Ticket', 'job': 'PIECE-L known=%s picked=%s' % ('38' in t.split('Already found out before')[1], 'DO: ਰੇਲ' in t), 'needs_phone': False}]})
+                if 'FORMTEAM' in t: return self.say({'title': 'Amritsar trip', 'mood': 'travel', 'note': 'Trains and the app.', 'must': ['free seats in 3A'], 'pieces': [{'work': 'Train seats', 'job': 'PIECE-F free seats answered=%s' % ('ਮੈਂ ਇਕੱਲਾ' in t), 'needs_phone': False}, {'work': 'App price', 'job': 'SLOWJOB PIECE-G price in the app', 'needs_phone': True, 'app': 'Ishara Test Shop'}]})
+                if 'SIGNTEAM' in t: return self.say({'title': 'Member price', 'mood': 'shopping', 'note': 'One helper looks at your member price.', 'pieces': [{'work': 'Member price', 'job': 'PIECE-S the member price', 'needs_phone': False}]})
                 if 'MANYTEAM' in t: return self.say({'title': 'Thirty shops', 'mood': 'shopping', 'note': 'One helper opens thirty shops at once.', 'pieces': [{'work': 'Thirty prices', 'job': 'PIECE-M price in thirty shops', 'needs_phone': False}]})
                 if 'SLOWTEAM' in t: return self.say({'title': 'Slow work', 'mood': 'work', 'note': 'One helper is on it.', 'pieces': [{'work': 'Slow job', 'job': 'SLOWTEAM wait', 'needs_phone': False}]})
                 return self.say({'title': 'Atta 5 kg prices', 'mood': 'shopping', 'note': 'ਤਿੰਨ ਜਣੇ ਇੱਕੋ ਵੇਲੇ ਰੇਟ ਵੇਖਦੇ ਨੇ, ਚੌਥਾ ਸੁਨੇਹਾ ਲਿਖੇਗਾ।', 'pieces': [
                     {'work': 'Shop A price', 'job': 'PIECE-A find the price of 5 kg atta in shop A', 'needs_phone': False}, {'work': 'Shop B price', 'job': 'PIECE-B find the price in shop B and compare', 'needs_phone': False},
                     {'work': 'App price', 'job': 'In Ishara Test Shop search for atta 5 kg and tell what is found', 'needs_phone': True, 'app': 'Ishara Test Shop'}, {'work': 'Message text', 'job': 'PIECE-D write a short message with the best price', 'needs_phone': False, 'after': [1, 2]}]})
             if 'Your helpers have handed in' in rules:
+                if 'PIECE-L' in t: return self.say({'headline': 'Ticket is ready', 'short': 'LASTSTEP done', 'blocks': [{'type': 'actions', 'title': 'Now', 'items': [{'title': 'Book 3A', 'price': '₹565', 'text': 'LASTSTEP ' + ' '.join(re.findall(r'known=\w+ picked=\w+', t)[:1]) + ' source=%s' % ('Train seats page' in t), 'source': 'S1'}]}]})
+                if 'FORMTEAM' in t:
+                    log('TEAM must %s' % ('Facts the report must contain:\n- free seats in 3A' in t)); s = re.search(r'\nS(\d+): Train seats page', t)
+                    return self.say({'headline': 'ਰੇਲ ਵਿੱਚ 38 ਸੀਟਾਂ ਖਾਲੀ', 'short': 'FORMDONE 38 seats', 'blocks': [{'type': 'text', 'text': 'FORMDONE ' + ' '.join(re.findall(r'(SEATS=\w+ answered=\w+|WEBINSTEAD=\w+)', t)) + ' [S%s]' % (s.group(1) if s else 0)}, {'type': 'actions', 'title': 'ਹੁਣ ਕਰੋ', 'items': [{'title': 'ਰੇਲ ਦੀ ਟਿਕਟ', 'price': '₹565', 'text': '15 ਜਨਵਰੀ, 3A। ਆਧਾਰ ਜਾਂ ਵੋਟਰ ਕਾਰਡ ਨਾਲ ਰੱਖੋ।', 'source': 'S%s' % (s.group(1) if s else 0)}]}]})
+                if 'SIGNTEAM' in t: return self.say({'headline': 'Member price', 'short': 'Your price is ₹199.', 'blocks': [{'type': 'text', 'text': 'Your price is ₹199.'}]})
                 if 'MANYTEAM' in t: return self.say({'headline': 'Thirty shops', 'short': 'Thirty shops compared.', 'blocks': [{'type': 'text', 'text': t.split('Handed in: ')[1][:300]}]})
                 T['checks'] += 1; names = re.findall(r'### (\w+) · ([^\n(]+)', t); log('TEAM check %d %s tone=%s pics=%s' % (T['checks'], [w for n, w in names], re.search(r'Tone: (.{20})', rules).group(1), re.findall(r'\nP\d+: [^\n]*', t)))
                 if T['checks'] == 1: return self.say({'fix': [{'name': next(n for n, w in names if 'Shop B' in w), 'what': 'Give the exact price of shop B.'}], 'more': [{'work': 'Price per kilo', 'job': 'PIECE-E find the price per kilo in the lively shop', 'needs_phone': False}], 'headline': '', 'short': '', 'blocks': []})
@@ -242,6 +267,17 @@ class Plan(http.server.BaseHTTPRequestHandler):
             name, work = re.search(r'You are (\w+), a helper.*?job title is "([^"]+)"', rules, re.S).groups(); did = t.split('What you did so far:')[1]; mates = dict((w, n) for n, w in re.findall(r'\n- (\w+) · ([^:\n]+):', t))
             log('TEAM %s · %s round: %s' % (name, work, ' '.join(did.split())[:90]))
             if 'SLOWTEAM' in t: time.sleep(2); return self.say({'say': 'Still looking', 'actions': [{'name': 'news', 'query': 'x'}]})
+            if 'PIECE-F' in t.split('The whole order')[0]:
+                if 'nothing yet' in did: return self.say({'say': 'Looking at the trains', 'actions': [{'name': 'browse', 'url': 'http://127.0.0.1:8081/trains'}]})
+                return self.say({'say': 'Finished', 'result': 'SEATS=%s answered=%s' % ('AVL38' in did.replace(' ', ''), 'answered=True' in t)})
+            if 'PIECE-G' in t.split('The whole order')[0]: return self.say({'say': 'Finished', 'result': 'WEBINSTEAD=%s' % ('Do it on websites now' in t)})
+            if 'PIECE-L' in t.split('The whole order')[0]: return self.say({'say': 'Finished', 'result': re.search(r'known=\w+ picked=\w+', t).group(0)})
+            if 'PIECE-S' in t.split('The whole order')[0]:
+                if 'nothing yet' in did: return self.say({'say': 'Opening the member shop', 'actions': [{'name': 'browse', 'url': 'http://127.0.0.1:8081/member'}]})
+                def nn(w): x = re.findall(r'\n(\d+) (?:\[box\] )?' + w, did); return int(x[0]) if x else 0
+                if 'click  number' not in did and 'click number' not in did: return self.say({'say': 'Trying things', 'actions': [{'name': 'click', 'n': nn('Add to cart')}, {'name': 'type', 'n': nn('Your comment'), 'text': 'hello'}, {'name': 'click', 'n': nn('Show details')}]})
+                if 'account/orders' not in did: return self.say({'say': 'Trying the orders', 'actions': [{'name': 'click', 'n': nn('My orders')}, {'name': 'browse', 'url': 'http://127.0.0.1:8081/account/orders'}, {'name': 'snapshot', 'text': 'x'}]})
+                return self.say({'say': 'Finished', 'result': 'SIGNED price=%s cart_refused=%s comment_refused=%s details=%s orders_refused=%s secret=%s told=%s' % ('member price is ₹199' in did, 'not “Add to cart”' in did, 'only search boxes' in did, 'Weight 5 kg each' in did, did.count("the owner's own page") >= 2, 'SECRET' in did, 'signed in at 127.0.0.1' in t)})
             if 'PIECE-M' in t.split('The whole order')[0]:
                 if 'nothing yet' in did: return self.say({'say': 'Opening a heavy page', 'actions': [{'name': 'browse', 'url': 'http://127.0.0.1:8081/crash'}, {'name': 'search', 'queries': ['atta price one', 'atta price two']}]})
                 if 'read_many' not in did: T['wide'] = 0; return self.say({'say': 'Opening thirty shops', 'actions': [{'name': 'read_many', 'urls': ['http://127.0.0.1:8081/many?n=%d' % i for i in range(1, 31)], 'query': 'ashirvaad atta 5 kg price'}]})
@@ -265,6 +301,11 @@ class Plan(http.server.BaseHTTPRequestHandler):
             return self.say({'say': 'Finished', 'result': 'Message: atta ₹210. Known: %s' % ('Shop A: ₹210' in t and 'Shop B' in t)})
         finally: T['busy'] -= 1
     def do_POST(self):
+        if self.path == '/login':
+            q = self.rfile.read(int(self.headers['Content-Length'])).decode(); ok = 'user=varun-test' in q and 'pass=saved-77' in q; log('LOGIN ok=%s' % ok)
+            self.send_response(303); self.send_header('Location', '/member'); self.send_header('Content-Length', '0')
+            if ok: self.send_header('Set-Cookie', 'session=yes; Path=/; Max-Age=86400; HttpOnly')
+            self.end_headers(); return
         b = json.loads(self.rfile.read(int(self.headers['Content-Length']))); model = self.path.split('/')[-1].split(':')[0]
         rules = b.get('systemInstruction', {'parts': [{'text': ''}]})['parts'][0]['text']
         if 'googleSearch' in json.dumps(b.get('tools', [])):

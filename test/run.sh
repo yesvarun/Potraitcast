@@ -224,6 +224,32 @@ adb shell am start -W -n $P/.TeamActivity --es order "MANYTEAM" >/dev/null; saw 
 ok "thirty pages opened at the same time, all prices found" 'log | grep -q "MANY prices=30 at_once=[23][0-9]"'
 ok "only the useful passages are kept" 'log | grep -q "MANY .*junk=False both_searches=True"'
 ok "a page that brings the browser down does not bring Ishara down" 'log | grep -q "MANY .*survived=True" && log | grep -q "browser engine stopped"'
+# the owner signs in once with what his phone has saved, and the helpers may only look
+adb shell settings put secure autofill_service $P/$P.FillService; sleep 1; D=$(adb shell wm density | grep -oE '[0-9]+' | tail -1)
+adb shell am start -W -n $P/.TeamActivity --ez sites true >/dev/null; sleep 2; shot 40-sites
+adb shell am start -W -n $P/.TeamActivity --es signin http://127.0.0.1:8081/member --ez look true >/dev/null; sleep 5; set -- $(at WEB); y() { echo $(($2 + $1 * D / 160)); }
+adb shell input tap 400 $(y 55 $2); sleep 4; shot 41-autofill; adb shell input tap 300 $(y 135 $2); sleep 2; shot 42-filled; adb shell input tap 400 $(y 275 $2); sleep 4; shot 43-signedin
+log | grep "FILL asked" | tail -2; grep "^LOGIN\|^MEMBER" results.txt | tail -4
+ok "the phone's autofill is offered on the sign-in page" 'log | grep -q "FILL asked domain=127.0.0.1 user=True pass=True\|FILL asked domain=127.0.0.1 user=true pass=true"'
+ok "saved details fill in and sign in" 'grep -q "^LOGIN ok=True" results.txt'
+set -- $(at SIGNED); adb shell input tap $1 $2; ok "the site is remembered as signed in" 'saw "^signed in at 127.0.0.1" 0'
+ok "Ishara keeps no password" '! adb shell "run-as $P grep -rl saved-77 shared_prefs files 2>/dev/null" | grep -q . && ! log | grep -q saved-77'
+adb shell am start -W -n $P/.TeamActivity --es signin http://127.0.0.1:8081/member >/dev/null; sleep 3; adb shell dumpsys window windows | grep -A25 "SignInActivity" > win.txt
+ok "the sign-in page is hidden from pictures and video" 'grep -q "SECURE" win.txt'; adb shell input keyevent BACK; sleep 1
+adb shell am start -W -n $P/.TeamActivity --es order "SIGNTEAM" >/dev/null; saw "SIGNED price=" 0 200; log | grep "SIGNED price" | cut -c1-260
+ok "helpers see the member price, and only look" 'log | grep -q "SIGNED price=True cart_refused=True comment_refused=True details=True orders_refused=True secret=False told=True" && ! grep -q "^ADDED" results.txt'
+adb shell am start -W -n $P/.TeamActivity --ez sites true --ez signout true >/dev/null; ok "signing out clears everything" 'saw "signed out, cookies left=false" 0'; sleep 1; shot 44-out
+# questions first, a real wait for the seats, the app and websites together, and questions again at the end
+adb shell am start -W -n $P/.TeamActivity --es order "FORMTEAM_trip" >/dev/null; saw "team Aladin to You: ਪਹਿਲਾਂ" 0 80; adb shell dumpsys notification --noredact > note2.txt
+ok "Aladin asks before a big order" 'saw "team Aladin to You: ਪਹਿਲਾਂ" 0 2 && grep -q "Aladin has 4 questions" note2.txt'
+adb shell am start -W -n $P/.TeamActivity --ez form true >/dev/null; sleep 4; shot 45-form; set -- $(at PICK); adb shell input tap $1 $2; sleep 1; adb shell input swipe 540 1800 540 700 500; sleep 1; shot 46-form2; set -- $(at GO); adb shell input tap $1 $2; sleep 3; shot 47-working
+saw "team Aladin to You: ਰੇਲ ਵਿੱਚ" 0 700; log | grep "FORMDONE" | cut -c1-200 | tail -2; grep "^TEAM must" results.txt
+ok "the answers reach the team, and slow pages are waited for" 'log | grep -q "FORMDONE.*SEATS=True answered=True"'
+ok "when the app cannot do it, the helper goes on with websites" 'log | grep -q "FORMDONE.*WEBINSTEAD=True"'
+ok "Aladin checks the list of facts" 'grep -q "^TEAM must True" results.txt'
+adb shell am start -W -n $P/.TeamActivity --ez form true --ez next true >/dev/null; sleep 4; shot 48-next; set -- $(at PICK); adb shell input tap $1 $2; sleep 1; shot 49-next2; set -- $(at GO); adb shell input tap $1 $2
+saw "LASTSTEP known" 0 200; log | grep "LASTSTEP" | tail -1 | cut -c1-200; sleep 1; adb shell am start -W -n $P/.TeamActivity --ez list true >/dev/null; sleep 2; shot 50-list; adb shell input tap 400 900; sleep 3; shot 51-last
+ok "the chosen things are brought to the last step, with all that is known" 'log | grep -q "LASTSTEP known=True picked=True source=True"'
 for i in $(seq 1 45); do [ "$(grep "Slow job round" results.txt | awk "{print \$2}" | sort -u | wc -l)" -ge 2 ] && break; sleep 2; done      # the free limit a minute may be used up by now
 ok "two orders at once" '[ "$(grep "Slow job round" results.txt | awk "{print \$2}" | sort -u | wc -l)" = 2 ]'
 adb shell "run-as $P kill -9 $(adb shell pidof $P | tr -d '\r')"; sleep 8; adb shell am start -W -n $P/.TeamActivity --ez list true >/dev/null; sleep 3; shot 36-after
@@ -238,6 +264,6 @@ adb shell pm clear $P >/dev/null; adb install -r -g release.apk; adb logcat -c
 turn_on
 adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 5; shot 07-release
 ok "release build starts" 'log | grep -q "service on" && ! log | grep -q "FATAL EXCEPTION"'
-ok "test page is not in the release" 'unzip -p debug.apk AndroidManifest.xml | tr -d "\0" | grep -q TestActivity && ! unzip -p release.apk AndroidManifest.xml | tr -d "\0" | grep -q TestActivity'
+ok "test page is not in the release" 'unzip -p debug.apk AndroidManifest.xml | tr -d "\0" | grep -q TestActivity && ! unzip -p release.apk AndroidManifest.xml | tr -d "\0" | grep -q "TestActivity\|FillService"'
 adb logcat -d > log.txt
 echo "FAILURES=$fail"; exit $fail

@@ -57,10 +57,19 @@ public final class ReportActivity extends Activity {
             }
         });
         all.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
+        nextBar = new LinearLayout(this);
+        nextBar.setPadding(px(14), px(10), px(14), px(12));
+        nextBar.setBackgroundColor(getColor(R.color.card));
+        android.widget.Button go = new android.widget.Button(this);
+        go.setText("What should I do now?"); go.setAllCaps(false); go.setTextSize(17); go.setTextColor(getColor(R.color.on_accent)); go.setBackgroundResource(R.drawable.btn); go.setStateListAnimator(null);
+        go.setOnClickListener(v -> { if (order != null && order.next != null) startActivity(new Intent(this, FormActivity.class).putExtra("id", order.id).putExtra("next", true)); });
+        nextBar.addView(go, new LinearLayout.LayoutParams(-1, px(50)));
+        all.addView(nextBar);
         setContentView(all);
         show(getIntent());
     }
 
+    private LinearLayout nextBar;
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); show(i); }
     @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
 
@@ -88,6 +97,11 @@ public final class ReportActivity extends Activity {
         });
         paper.loadDataWithBaseURL(null, Report.page(order, false, new SimpleDateFormat("d MMMM yyyy", Locale.ENGLISH).format(new Date(order.id))), "text/html", "utf-8", null);
         web.setTag(paper);                                                 // keeps it alive until it is printed
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        nextBar.setVisibility(order != null && order.next != null ? View.VISIBLE : View.GONE);
     }
 
     private int px(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }

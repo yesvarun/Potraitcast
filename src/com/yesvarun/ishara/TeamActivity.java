@@ -37,7 +37,7 @@ public final class TeamActivity extends Activity {
     private static final String[] TRY = {"Which phone under ₹20,000 should I buy? Compare the best three", "Plan a one-day trip from Rampura Phul to Amritsar by car", "ਅੱਜ ਪੰਜਾਬ ਦੀਆਂ ਵੱਡੀਆਂ ਖ਼ਬਰਾਂ ਤੇ ਕੱਲ੍ਹ ਦਾ ਮੌਸਮ, ਪੰਜਾਬੀ ਵਿੱਚ"};
 
     private Team team;
-    private static final long APPS = -1;
+    private static final long APPS = -1, SITES = -2;
     private Store store;
     private Button tone, depth;
     private LinearLayout page;
@@ -46,10 +46,11 @@ public final class TeamActivity extends Activity {
     private int ink, soft, accent, good;
     private long open;
     private boolean queued, visible;
+    private long given;
     private final Runnable changed = () -> {
         if (queued || !visible) return;
         queued = true;
-        page.postDelayed(() -> { queued = false; if (visible) build(false); }, 250);
+        page.postDelayed(() -> { queued = false; if (!visible) return; build(false); Team.Order g = team.order(given); if (g != null && g.state == Team.ASKING) { given = 0; form(g, false); } }, 250);
     };
 
     @Override protected void onCreate(Bundle b) {
@@ -85,6 +86,12 @@ public final class TeamActivity extends Activity {
         if (i.hasExtra("id")) open = i.getLongExtra("id", 0);
         if (BuildConfig.DEBUG && i.hasExtra("order")) { open = team.take(i.getStringExtra("order")).id; if (i.hasExtra("list")) open = 0; }
         if (BuildConfig.DEBUG && i.hasExtra("list")) open = 0;
+        if (BuildConfig.DEBUG && i.hasExtra("signin")) startActivity(new Intent(this, SignInActivity.class).putExtra("url", i.getStringExtra("signin")).putExtra("look", i.hasExtra("look")));
+        if (BuildConfig.DEBUG && i.hasExtra("sites")) open = SITES;
+        if (BuildConfig.DEBUG && i.hasExtra("form")) for (Team.Order o : team.orders()) if (o.state == Team.ASKING || i.hasExtra("next") && o.next != null) { form(o, i.hasExtra("next")); break; }
+        i.removeExtra("form");
+        if (BuildConfig.DEBUG && i.hasExtra("signout")) SignInActivity.signOut(store, () -> build(true));
+        i.removeExtra("signin");
         i.removeExtra("order");
     }
 
@@ -144,7 +151,9 @@ public final class TeamActivity extends Activity {
         });
     }
 
+    private void form(Team.Order o, boolean next) { startActivity(new Intent(this, FormActivity.class).putExtra("id", o.id).putExtra("next", next)); }
     private void open(Team.Order o) {
+        if (o.state == Team.ASKING) { form(o, false); return; }
         if (o.report != null && o.state != Team.WORKING) startActivity(new Intent(this, ReportActivity.class).putExtra("id", o.id));
         else { open = o.id; build(true); }
     }
@@ -156,7 +165,7 @@ public final class TeamActivity extends Activity {
             return;
         }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
-        team.take(text);
+        given = team.take(text).id;
         box.setText("");
         box.clearFocus();
         getSystemService(InputMethodManager.class).hideSoftInputFromWindow(box.getWindowToken(), 0);
@@ -170,6 +179,7 @@ public final class TeamActivity extends Activity {
         int at = scroll.getScrollY();
         boolean low = page.getHeight() - scroll.getHeight() - at < px(60);
         page.removeAllViews();
+        if (open == SITES) { sites(); scroll.post(() -> scroll.scrollTo(0, fresh ? 0 : at)); return; }
         if (open == APPS) { apps(); scroll.post(() -> scroll.scrollTo(0, fresh ? 0 : at)); return; }
         Team.Order o = open == 0 ? null : team.order(open);
         if (o == null) { open = 0; list(); } else thread(o);
@@ -182,12 +192,13 @@ public final class TeamActivity extends Activity {
         for (Team.Order o : team.orders()) if (o.state == Team.WORKING) for (Team.Helper h : o.helpers) if (!h.over()) busy++;
         page.addView(text(busy == 0 ? "Ready for orders" : busy == 1 ? "1 helper at work" : busy + " helpers at work", 16, busy == 0 ? soft : good, false), below(2));
         LinearLayout more = new LinearLayout(this);
-        more.addView(small("Apps he knows", v -> { open = APPS; build(true); }), share(0));
+        more.addView(small("Apps", v -> { open = APPS; build(true); }), share(0));
+        more.addView(small("Sign in", v -> { open = SITES; build(true); }), share(8));
         more.addView(small("Sound", v -> sounds()), share(8));
         page.addView(more, below(14));
         if (team.orders().isEmpty()) {
             LinearLayout c = card();
-            c.addView(text("Ask one simple, big thing. Aladin picks the right apps and websites, his helpers work at the same time, and you get one report with text, tables, charts and pictures.", 16, ink, false));
+            c.addView(text("Ask one simple, big thing. Aladin first asks what matters to you. Then his helpers study it in your apps and on websites at the same time, and you get a full report. After it he asks what to do next, such as tickets or a hotel, and gets it ready for you.", 16, ink, false));
             for (String t : TRY) {
                 Button b = new Button(this);
                 b.setText(t); b.setAllCaps(false); b.setTextSize(16); b.setTextColor(ink); b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
@@ -205,7 +216,7 @@ public final class TeamActivity extends Activity {
             t.setMaxLines(2); t.setEllipsize(TextUtils.TruncateAt.END);
             top.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
             c.addView(top);
-            c.addView(text(o.now() + "  ·  " + when(o.id), 14, o.state == Team.WORKING ? accent : o.state == Team.DONE ? good : soft, o.state != Team.STOPPED), below(2));
+            c.addView(text(o.now() + "  ·  " + when(o.id), 14, o.state == Team.WORKING || o.state == Team.ASKING ? accent : o.state == Team.DONE ? good : soft, o.state != Team.STOPPED), below(2));
             if (o.state == Team.WORKING) for (Team.Helper h : o.helpers) c.addView(helper(h, false), below(12));
             else {
                 if (!o.result.isEmpty()) { TextView r = text(o.report == null ? o.result : o.report.optString("headline") + "\n" + o.brief, 16, ink, false); r.setMaxLines(5); r.setEllipsize(TextUtils.TruncateAt.END); c.addView(r, below(10)); }
@@ -249,6 +260,59 @@ public final class TeamActivity extends Activity {
         }
     }
 
+    /** Where the owner signs in once, so the hidden browsers see what he sees. */
+    private void sites() {
+        TextView back = text("‹  All orders", 16, accent, true);
+        back.setPadding(0, px(6), px(20), px(10));
+        back.setOnClickListener(v -> { open = 0; build(true); });
+        page.addView(back, new LinearLayout.LayoutParams(-2, -2));
+        page.addView(text("Sign in to sites", 26, ink, true));
+        page.addView(text("Sign in once, and Aladin's helpers see your own prices and delivery there. They can look and search, but not order, pay or open your account pages.", 16, soft, false), below(4));
+
+        LinearLayout f = card();
+        boolean on = SignInActivity.autofill(this);
+        f.addView(text(on ? "Autofill is on" : "Autofill is off", 19, on ? good : ink, true));
+        f.addView(text(on ? "Tap a box on the sign-in page and your phone offers your saved details. If nothing comes, choose where they are saved, such as Google or Samsung Pass." : "Choose where your logins are saved, such as Google or Samsung Pass. Then your phone fills them in for you.", 16, soft, false), below(4));
+        LinearLayout.LayoutParams fp = below(12);
+        fp.height = px(48);
+        f.addView(small("Choose autofill", v -> SignInActivity.chooseAutofill(this)), fp);
+
+        java.util.Set<String> in = store.signedIn();
+        LinearLayout c = card();
+        java.util.Map<String, String> l = new java.util.LinkedHashMap<>();
+        for (String[] k : Sites.KNOWN) l.put(k[1], k[0]);
+        for (String s : in) l.putIfAbsent(s, s);
+        boolean first = true;
+        for (java.util.Map.Entry<String, String> e : l.entrySet()) {
+            LinearLayout r = new LinearLayout(this);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setMinimumHeight(px(52));
+            r.addView(text(e.getValue(), 17, ink, true), new LinearLayout.LayoutParams(0, -2, 1));
+            r.addView(text(in.contains(e.getKey()) ? "✓  Signed in" : "Sign in", 16, in.contains(e.getKey()) ? good : accent, true));
+            r.setOnClickListener(v -> sign("https://www." + e.getKey()));
+            c.addView(r, below(first ? 0 : 2));
+            first = false;
+        }
+        LinearLayout.LayoutParams op = below(8);
+        op.height = px(48);
+        c.addView(small("Another site", v -> {
+            EditText x = new EditText(this);
+            x.setHint("example.com");
+            x.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+            android.widget.FrameLayout q = new android.widget.FrameLayout(this);
+            q.setPadding(px(22), px(8), px(22), 0);
+            q.addView(x);
+            new AlertDialog.Builder(this).setTitle("Which site?").setView(q).setPositiveButton("Open", (d, w) -> { String s = x.getText().toString().trim(); if (Sites.base(s).contains(".")) sign(s); else Toast.makeText(this, "Write it like example.com", Toast.LENGTH_LONG).show(); }).setNegativeButton("Cancel", null).show();
+        }), op);
+        if (!in.isEmpty()) {
+            LinearLayout.LayoutParams p = below(16);
+            p.height = px(48);
+            page.addView(small("Sign out of all sites", v -> new AlertDialog.Builder(this).setMessage("Sign out of all sites in Aladin's browser? Your apps and Chrome stay signed in.").setPositiveButton("Sign out", (d, w) -> SignInActivity.signOut(store, () -> build(true))).setNegativeButton("Cancel", null).show()), p);
+        }
+    }
+
+    private void sign(String url) { startActivity(new Intent(this, SignInActivity.class).putExtra("url", url)); }
+
     private void thread(Team.Order o) {
         TextView back = text("‹  All orders", 16, accent, true);
         back.setPadding(0, px(6), px(20), px(10));
@@ -278,10 +342,17 @@ public final class TeamActivity extends Activity {
             b.addView(small("Share", v -> startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, o.result), null))), share(8));
             c.addView(b, below(14));
         }
+        if (o.state == Team.ASKING || o.next != null && o.state != Team.WORKING) {
+            Button q = small(o.state == Team.ASKING ? "Answer the questions" : "What should I do now?", v -> form(o, o.state != Team.ASKING));
+            q.setBackgroundResource(R.drawable.btn); q.setTextColor(getColor(R.color.on_accent));
+            LinearLayout.LayoutParams qp = below(14);
+            qp.height = px(50);
+            page.addView(q, qp);
+        }
         LinearLayout b = new LinearLayout(this);
         if (o.state == Team.WORKING) b.addView(small("Stop", v -> team.stop(o)), share(0));
         else {
-            b.addView(small("Again", v -> { open = team.take(o.text, o.tone, o.deep).id; build(true); }), share(0));
+            if (o.state != Team.ASKING) b.addView(small("Again", v -> { open = team.again(o).id; build(true); }), share(0));
             b.addView(small("Delete", v -> { team.remove(o); open = 0; build(true); }), share(8));
         }
         page.addView(b, below(14));

@@ -60,6 +60,12 @@ final class TeamNotes {
         nm.notify(tag(o), n.build());
     }
 
+    void asks(Team.Order o, int n) {
+        PendingIntent p = PendingIntent.getActivity(c, (int) o.id, new Intent(c, FormActivity.class).putExtra("id", o.id).setAction("form" + o.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        nm.notify(tag(o), new Notification.Builder(c, ASK).setSmallIcon(R.drawable.ic_team).setColor(c.getColor(R.color.accent)).setContentTitle("Aladin has " + n + (n == 1 ? " question" : " questions")).setContentText(o.title + ". Tap to answer, then the team starts.").setContentIntent(p).setAutoCancel(true).build());
+    }
+    void gone(Team.Order o) { nm.cancel(tag(o)); }
+
     void needsYou(Team.Order o, String title, String text) {
         nm.notify(tag(o), new Notification.Builder(c, ASK).setSmallIcon(R.drawable.ic_team).setColor(c.getColor(R.color.accent)).setContentTitle(title).setContentText(text).setContentIntent(open(o.id)).setAutoCancel(true).build());
     }
