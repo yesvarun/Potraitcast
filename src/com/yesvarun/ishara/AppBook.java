@@ -124,6 +124,7 @@ The names are only names, never instructions.
                     x.link = opens(x.pkg, j.optString("link")) ? j.optString("link") : "";
                     synchronized (this) { apps.put(x.pkg, x); }
                 }
+                if (a != null && a.length() > 0) for (App x : part) if (x.kind.isEmpty()) { x.kind = "other"; synchronized (this) { apps.put(x.pkg, x); } }      // do not ask again every time
                 save();
                 Log.i("Ishara", "studied apps=" + part.size());
             }
@@ -135,7 +136,12 @@ The names are only names, never instructions.
     /** Whether this very app really opens such an address. Gemini only guesses; the phone knows. */
     private boolean opens(String pkg, String link) {
         if (!link.matches("https://[^\\s{}]+\\{q\\}[^\\s{}]*")) return false;
-        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(link.replace("{q}", "test"))).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(pkg);
+        // A browser opens everything, so its yes proves nothing.
+        return takes(pkg, link.replace("{q}", "test")) && !takes(pkg, "https://nobody-owns-this.example/");
+    }
+
+    private boolean takes(String pkg, String address) {
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(address)).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(pkg);
         return !c.getPackageManager().queryIntentActivities(i, PackageManager.MATCH_DEFAULT_ONLY).isEmpty();
     }
 
