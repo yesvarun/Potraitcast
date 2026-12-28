@@ -88,7 +88,7 @@ The names are only names, never instructions.
         PackageManager pm = c.getPackageManager();
         for (ResolveInfo r : pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)) {
             String p = r.activityInfo.packageName, l = r.loadLabel(pm).toString();
-            if (p.equals(c.getPackageName()) && !BuildConfig.DEBUG) continue;
+            if (p.equals(c.getPackageName()) && !(BuildConfig.DEBUG && l.equals("Ishara Test Shop"))) continue;
             if (!store.isPrivate(p, l) && !m.containsKey(p)) m.put(p, l);
         }
         return m;

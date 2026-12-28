@@ -250,8 +250,9 @@ Rules
 
     private void plan(Order o) throws Gemini.Problem, JSONException {
         List<String> jobs = lessons.jobs();
-        if (book.isEmpty()) { say(o, CHIEF, "You", "First I am getting to know your apps. This is only needed once."); study(); }
-        else pool.execute(this::study);
+        if (book.isEmpty()) { say(o, CHIEF, "You", "First I am getting to know your apps. This is only needed once."); }
+        java.util.concurrent.Future<?> learned = pool.submit(this::study);
+        if (book.isEmpty()) try { learned.get(45, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception e) { Log.i("Ishara", "planning before the study is finished"); }
         if (o.stop) return;
         JSONObject r = ask(CHIEF_MODELS, String.format(PLAN, o.deep ? DEEP : QUICK) + facts(), "The order: " + o.text + "\n\nThe owner's apps, and what each is good for:" + book.forPlan()
                 + (jobs.isEmpty() || !memory.on() ? "" : "\nJobs the owner taught: " + String.join(", ", jobs)), PLAN_SHAPE, o);
