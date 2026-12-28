@@ -220,6 +220,10 @@ ok "they really worked at the same time" 'task teamstatus'; grep "^MOST" results
 sleep 1; adb shell am start -W -n $P/.TeamActivity --ez list true >/dev/null; sleep 2; shot 31-done; adb shell input tap 400 900; sleep 3; shot 32-report; for k in 1 2 3; do adb shell input swipe 540 1900 540 500 700; sleep 1.5; shot 33-report$k; done; ok "the report opens" 'adb shell dumpsys activity activities | grep -q "ResumedActivity.*ReportActivity"'; adb shell input keyevent BACK; sleep 1
 adb shell cmd statusbar expand-notifications; sleep 2; shot 34-note; adb shell cmd statusbar collapse; sleep 1
 adb shell am start -W -n $P/.TeamActivity --es order "SLOWTEAM_one" >/dev/null; sleep 1; adb shell am start -W -n $P/.TeamActivity --es order "SLOWTEAM_two" >/dev/null; sleep 5; shot 35-slow
+adb shell am start -W -n $P/.TeamActivity --es order "MANYTEAM" >/dev/null; saw "MANY prices=" 0 200; log | grep -E "MANY prices|read many|browser engine" | cut -c1-200
+ok "thirty pages opened at the same time, all prices found" 'log | grep -q "MANY prices=30 at_once=[23][0-9]"'
+ok "only the useful passages are kept" 'log | grep -q "MANY .*junk=False both_searches=True"'
+ok "a page that brings the browser down does not bring Ishara down" 'log | grep -q "MANY .*survived=True" && log | grep -q "browser engine stopped"'
 for i in $(seq 1 45); do [ "$(grep "Slow job round" results.txt | awk "{print \$2}" | sort -u | wc -l)" -ge 2 ] && break; sleep 2; done      # the free limit a minute may be used up by now
 ok "two orders at once" '[ "$(grep "Slow job round" results.txt | awk "{print \$2}" | sort -u | wc -l)" = 2 ]'
 adb shell "run-as $P kill -9 $(adb shell pidof $P | tr -d '\r')"; sleep 8; adb shell am start -W -n $P/.TeamActivity --ez list true >/dev/null; sleep 3; shot 36-after

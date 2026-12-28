@@ -195,13 +195,18 @@ async def serve(ws, *a):
 
 # ---- the planner: answers single questions over plain HTTP, and only knows what the phone tells it
 import http.server, threading, re, time
-T = {'busy': 0, 'most': 0, 'checks': 0}
+T = {'busy': 0, 'most': 0, 'checks': 0, 'open': 0, 'wide': 0}
 class Plan(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
         if self.path.startswith('/pic'):
             im = Image.new('RGB', (1200, 800), (236, 190, 110)); [im.paste((190 - k * 12, 120 + k * 8, 60), (100 + k * 130, 700 - k * 70, 200 + k * 130, 760)) for k in range(8)]; o = io.BytesIO(); im.save(o, 'PNG'); d = o.getvalue()
             log('PICTURE ' + self.path); self.send_response(200); self.send_header('Content-Type', 'image/png'); self.send_header('Content-Length', str(len(d))); self.end_headers(); self.wfile.write(d); return
+        if self.path.startswith('/many'):        # thirty slow pages; every fifth one needs a real browser
+            n = int(self.path.split('n=')[1]); T['open'] += 1; T['wide'] = max(T['wide'], T['open']); time.sleep(2); T['open'] -= 1
+            body = '<p>Nothing useful stands here, only words about the weather and the road and the evening.</p>' * 12 + ('<p>The ashirvaad atta bag of 5 kg costs ₹%d in shop number %d.</p>' % (200 + n, n)) + '<p>More words that nobody needs, about shoes and lamps and rivers.</p>' * 12
+            d = ('<html><head><title>Shop %d</title></head><body>%s</body></html>' % (n, body if n % 5 else '<div id=x></div><script>document.getElementById("x").innerHTML=%s</script>' % json.dumps(body))).encode()
+            self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(d))); self.end_headers(); self.wfile.write(d); return
         if self.path.startswith('/lively'):      # a shop that only shows its prices when a browser runs it
             d = ('''<html><head><title>Lively shop</title><meta property="og:image" content="http://127.0.0.1:8081/pic.png"></head><body><h1>Lively shop</h1><form onsubmit="go();return false"><input id=q placeholder="Search products"></form><input type=password placeholder="Your password">
 <button onclick="document.getElementById('o').innerText='Weight per bag: 5 kg, price per kilo ₹45, delivery tomorrow before noon'">Show details</button><button>Pay ₹225 now</button><p id=o></p><p>A page with enough words to be read by the helper of the team, so that it counts as loaded.</p>
@@ -217,11 +222,13 @@ class Plan(http.server.BaseHTTPRequestHandler):
                 return self.say({'apps': [{'number': int(n), 'kind': 'shopping' if 'Shop' in a else 'browser' if 'chrome' in p else 'maps' if 'maps' in p else 'video' if 'youtube' in p else 'tools', 'good': 'Prices and stock of the test shop.' if 'Shop' in a else 'Good for ' + a, 'link': 'https://www.youtube.com/results?search_query={q}' if 'youtube' in p else 'https://wrong.example/{q}'} for n, a, p in l]})
             if 'You never do the work yourself' in rules:
                 log('TEAM plan apps=%s deep=%s' % ('Ishara Test Shop [shopping] Prices and stock' in t, 'wants depth' in rules)); T['checks'] = 0
+                if 'MANYTEAM' in t: return self.say({'title': 'Thirty shops', 'mood': 'shopping', 'note': 'One helper opens thirty shops at once.', 'pieces': [{'work': 'Thirty prices', 'job': 'PIECE-M price in thirty shops', 'needs_phone': False}]})
                 if 'SLOWTEAM' in t: return self.say({'title': 'Slow work', 'mood': 'work', 'note': 'One helper is on it.', 'pieces': [{'work': 'Slow job', 'job': 'SLOWTEAM wait', 'needs_phone': False}]})
                 return self.say({'title': 'Atta 5 kg prices', 'mood': 'shopping', 'note': 'ਤਿੰਨ ਜਣੇ ਇੱਕੋ ਵੇਲੇ ਰੇਟ ਵੇਖਦੇ ਨੇ, ਚੌਥਾ ਸੁਨੇਹਾ ਲਿਖੇਗਾ।', 'pieces': [
                     {'work': 'Shop A price', 'job': 'PIECE-A find the price of 5 kg atta in shop A', 'needs_phone': False}, {'work': 'Shop B price', 'job': 'PIECE-B find the price in shop B and compare', 'needs_phone': False},
                     {'work': 'App price', 'job': 'In Ishara Test Shop search for atta 5 kg and tell what is found', 'needs_phone': True, 'app': 'Ishara Test Shop'}, {'work': 'Message text', 'job': 'PIECE-D write a short message with the best price', 'needs_phone': False, 'after': [1, 2]}]})
             if 'Your helpers have handed in' in rules:
+                if 'MANYTEAM' in t: return self.say({'headline': 'Thirty shops', 'short': 'Thirty shops compared.', 'blocks': [{'type': 'text', 'text': t.split('Handed in: ')[1][:300]}]})
                 T['checks'] += 1; names = re.findall(r'### (\w+) · ([^\n(]+)', t); log('TEAM check %d %s tone=%s pics=%s' % (T['checks'], [w for n, w in names], re.search(r'Tone: (.{20})', rules).group(1), re.findall(r'\nP\d+: [^\n]*', t)))
                 if T['checks'] == 1: return self.say({'fix': [{'name': next(n for n, w in names if 'Shop B' in w), 'what': 'Give the exact price of shop B.'}], 'more': [{'work': 'Price per kilo', 'job': 'PIECE-E find the price per kilo in the lively shop', 'needs_phone': False}], 'headline': '', 'short': '', 'blocks': []})
                 P = dict((a, 'P' + n) for n, a in re.findall(r'\nP(\d+): (\w+)', t)); S = dict((a, 'S' + n) for n, a in re.findall(r'\nS(\d+): (\w+)', t)); ok = 'exact ₹225' in t and 'per kilo ₹45' in t
@@ -235,6 +242,10 @@ class Plan(http.server.BaseHTTPRequestHandler):
             name, work = re.search(r'You are (\w+), a helper.*?job title is "([^"]+)"', rules, re.S).groups(); did = t.split('What you did so far:')[1]; mates = dict((w, n) for n, w in re.findall(r'\n- (\w+) · ([^:\n]+):', t))
             log('TEAM %s · %s round: %s' % (name, work, ' '.join(did.split())[:90]))
             if 'SLOWTEAM' in t: time.sleep(2); return self.say({'say': 'Still looking', 'actions': [{'name': 'news', 'query': 'x'}]})
+            if 'PIECE-M' in t.split('The whole order')[0]:
+                if 'nothing yet' in did: return self.say({'say': 'Opening a heavy page', 'actions': [{'name': 'browse', 'url': 'http://127.0.0.1:8081/crash'}, {'name': 'search', 'queries': ['atta price one', 'atta price two']}]})
+                if 'read_many' not in did: T['wide'] = 0; return self.say({'say': 'Opening thirty shops', 'actions': [{'name': 'read_many', 'urls': ['http://127.0.0.1:8081/many?n=%d' % i for i in range(1, 31)], 'query': 'ashirvaad atta 5 kg price'}]})
+                got = set(re.findall(r'costs ₹(\d+) in shop', did)); return self.say({'say': 'Finished', 'result': 'MANY prices=%d at_once=%d junk=%s both_searches=%s survived=%s chars=%d' % (len(got), T['wide'], did.count('shoes and lamps') > 150, '## atta price one' in did and '## atta price two' in did, 'too heavy' in did, len(did))})
             if 'PIECE-E' in t.split('The whole order')[0]:
                 if 'nothing yet' in did: return self.say({'say': 'Opening the shop', 'actions': [{'name': 'browse', 'url': 'http://127.0.0.1:8081/lively'}]})
                 def num(w): x = re.findall(r'\n(\d+) (?:\[box\] )?' + w, did); return int(x[-1]) if x else 0

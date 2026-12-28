@@ -64,6 +64,7 @@ final class Team {
         int tone;
         boolean deep = true;
         volatile JSONObject report;
+        final java.util.concurrent.atomic.AtomicInteger pages = new java.util.concurrent.atomic.AtomicInteger();
         final List<Source> sources = new CopyOnWriteArrayList<>();
         final List<Picture> pictures = new CopyOnWriteArrayList<>();
         volatile int state = WORKING;
@@ -75,7 +76,7 @@ final class Team {
             if (state == DONE) return "Done";
             if (state == FAILED) return "Not finished";
             if (state == STOPPED) return "Stopped";
-            return helpers.isEmpty() ? "Aladin is planning" : finished() == helpers.size() ? "Aladin is checking" : finished() + " of " + helpers.size() + " ready";
+            return helpers.isEmpty() ? "Aladin is planning" : finished() == helpers.size() ? "Aladin is checking" : finished() + " of " + helpers.size() + " ready" + (pages.get() == 0 ? "" : ", " + pages.get() + " pages read");
         }
     }
 
@@ -90,7 +91,8 @@ final class Team {
     private final TeamNotes notes;
     private final List<Order> orders = new CopyOnWriteArrayList<>();
     private final ExecutorService pool = Executors.newCachedThreadPool(), disk = Executors.newSingleThreadExecutor();
-    private final Semaphore desks = new Semaphore(8, true), browsers = new Semaphore(3, true);
+    private final Semaphore desks = new Semaphore(8, true);
+    private final Reader reader;
     private final AppBook book;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Set<Runnable> watchers = Collections.synchronizedSet(new HashSet<>());
@@ -104,6 +106,7 @@ final class Team {
         memory = new Memory(c);
         notes = new TeamNotes(c, store);
         book = new AppBook(c, store);
+        reader = new Reader(c, pool);
         awake = c.getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ishara:team");
         load();
     }
@@ -223,7 +226,7 @@ final class Team {
 You are Aladin, chief of staff of a team that works on the owner's Android phone. The owner gives one simple, big order. You never do the work yourself. You think about what the owner really needs, divide it into pieces that helpers can do at the same time, and choose the best tool for each piece.
 
 Tools for a piece
-- Web, without the screen (needs_phone false): search the web, read pages and news, and work real websites in a hidden browser, with typing and pressing. Many can do this at once. Also: calculate, compare, think, write.
+- Web, without the screen (needs_phone false): search the web, read pages and news, and work real websites in a hidden browser, with typing and pressing. Many can do this at once, and each can open up to thirty pages at the same time. Also: calculate, compare, think, write.
 - One app on the phone (needs_phone true, with "app" exactly as in the list): the helper operates that app on the screen. The phone has one screen, so these take turns, half a minute to two minutes each. Such a helper cannot read web pages.
 
 Choosing wisely
@@ -424,8 +427,9 @@ You are %s, a helper in Aladin's team on the owner's phone. Your job title is "%
 Each time, reply with JSON: "say" is three to eight words about what you do now. Then either "actions", up to three at once, or "result" when you are finished.
 
 Actions
-- search: query. Searches the web. Gives a short answer and numbered pages, S1, S2 and so on.
-- read_page: url, or a number such as S2. Reads a public page as text, quickly. Read the pages themselves before you rely on prices, times or facts.
+- search: queries, a list of up to four at the same time. Searches the web from different sides. Gives short answers and numbered pages, S1, S2 and so on.
+- read_many: urls, a list of up to thirty numbers such as S2 or addresses, and query, the exact question with its key words. Opens them all at the same time and gives only the passages about the question. This is the best way to go deep and costs no more than one page: search from several sides, then read many. You may also build addresses yourself, such as the search pages of ten shops.
+- read_page: url, or a number such as S2. Reads one page in full, for a page that matters most. Read the pages themselves before you rely on prices, times or facts.
 - browse: url or number. Opens a page in your own hidden browser. Slower, but it shows what shops, maps, booking and other lively sites really show. It lists numbered things to press and boxes to fill.
 - click: n. type: n, text, submit. scroll. These work on the page that is open in your browser. Use a site's own search address when you know it, such as https://www.amazon.in/s?k=atta+5+kg. If a site wants a login or shows a robot check, leave it and take another one.
 - snapshot: text. Keeps a picture of the open page for the report, with "text" as its caption. For something worth seeing, such as a map, a chart or a product.
@@ -442,7 +446,7 @@ How to work
 """;
     private static final String HELPER_SHAPE = """
 {"type":"OBJECT","properties":{"say":{"type":"STRING"},"actions":{"type":"ARRAY","items":{"type":"OBJECT","properties":{
-"name":{"type":"STRING","enum":["search","read_page","browse","click","type","scroll","snapshot","news","tell","wait_for"]},"n":{"type":"INTEGER"},"submit":{"type":"BOOLEAN"},"query":{"type":"STRING"},"url":{"type":"STRING"},"to":{"type":"STRING"},"text":{"type":"STRING"}},"required":["name"]}},
+"name":{"type":"STRING","enum":["search","read_many","read_page","browse","click","type","scroll","snapshot","news","tell","wait_for"]},"urls":{"type":"ARRAY","items":{"type":"STRING"}},"queries":{"type":"ARRAY","items":{"type":"STRING"}},"n":{"type":"INTEGER"},"submit":{"type":"BOOLEAN"},"query":{"type":"STRING"},"url":{"type":"STRING"},"to":{"type":"STRING"},"text":{"type":"STRING"}},"required":["name"]}},
 "result":{"type":"STRING"}},"required":["say"]}""";
 
     private void help(Order o, Helper h) throws Gemini.Problem, JSONException {
@@ -492,7 +496,7 @@ How to work
                     } else did = act(o, h, name, x, desk);
                     // Older pages are shortened, so the question does not grow without end.
                     log.add(name + " " + Screen.cut(x.optString("query") + x.optString("url") + x.optString("to") + (x.has("n") ? " number " + x.optInt("n") + " " : "") + (name.equals("type") ? x.optString("text") : ""), 120) + "\n" + did);
-                    for (int k = 0; k < log.size() - 3; k++) if (log.get(k).length() > 1500) log.set(k, log.get(k).substring(0, 1500) + "…");
+                    for (int k = 0; k < log.size() - 3; k++) { int most = log.get(k).startsWith("read_many") ? 6000 : 1500; if (log.get(k).length() > most) log.set(k, log.get(k).substring(0, most) + "…"); }
                 }
                 if (a == null || a.length() == 0) log.add("(No action and no result was given. Give one of them.)");
             }
@@ -530,8 +534,8 @@ How to work
     /** A helper's own browser, opened only when it is needed. */
     private final class Desk {
         private Browser b;
-        Browser browser() { if (b == null) { browsers.acquireUninterruptibly(); b = new Browser(c); } return b; }
-        void close() { if (b != null) { b.close(); b = null; browsers.release(); } }
+        Browser browser() { if (b == null) { reader.browsers.acquireUninterruptibly(); b = new Browser(c); } return b; }
+        void close() { if (b != null) { b.close(); b = null; reader.browsers.release(); } }
     }
 
     /** "S2", an address, or nothing. */
@@ -556,7 +560,18 @@ How to work
     private String act(Order o, Helper h, String name, JSONObject x, Desk desk) {
         String q = x.optString("query").trim();
         switch (name) {
-            case "search": now(o, h, "searching: " + q); return search(o, h, q);
+            case "search": {
+                List<String> l = strings(x, "queries", 4);
+                if (l.isEmpty() && !q.isEmpty()) l.add(q);
+                if (l.isEmpty()) return "Say what to search for.";
+                now(o, h, "searching: " + String.join(", ", l));
+                List<java.util.concurrent.Future<String>> f = new ArrayList<>();
+                for (String one : l) f.add(pool.submit(() -> search(o, h, one)));
+                StringBuilder t = new StringBuilder();
+                for (int i = 0; i < f.size(); i++) try { t.append(i == 0 ? "" : "\n\n").append(l.size() > 1 ? "## " + l.get(i) + "\n" : "").append(f.get(i).get(150, java.util.concurrent.TimeUnit.SECONDS)); } catch (Exception e) { t.append("\nThis search did not come back."); }
+                return t.toString();
+            }
+            case "read_many": return many(o, h, x, q);
             case "read_page": {
                 String u = address(o, x.optString("url", q));
                 if (u.isEmpty()) return "There is no such page.";
@@ -564,6 +579,7 @@ How to work
                 try {
                     Web.Page p = Web.read(u);
                     if (p.text.length() < 250) return "This page shows no readable text this way. Try browse. " + p.text;
+                    o.pages.incrementAndGet();
                     String id = source(o, p.url, p.title), pic = p.picture.isEmpty() ? "" : picture(o, p.picture, p.title, h.name);
                     return id + ": " + p.text + (pic.isEmpty() ? "" : "\n\nPicture of this page: " + pic);
                 } catch (IOException | RuntimeException e) { return "The page did not open: " + Screen.cut(String.valueOf(e.getMessage()), 100) + ". Try browse, or take another one."; }
@@ -574,10 +590,12 @@ How to work
                     if (name.equals("browse")) {
                         String u = address(o, x.optString("url", q));
                         if (u.isEmpty()) return "Give an address.";
-                        now(o, h, desk.b == null && browsers.availablePermits() == 0 ? "waiting for a browser" : "browsing " + site(u));
+                        now(o, h, desk.b == null && reader.browsers.availablePermits() == 0 ? "waiting for a browser" : "browsing " + site(u));
                         Browser b = desk.browser();
                         now(o, h, "browsing " + site(u));
-                        return show(o, h, b.open(u));
+                        Browser.Page p = b.open(u);
+                        o.pages.incrementAndGet();
+                        return show(o, h, p);
                     }
                     if (name.equals("click")) return show(o, h, desk.b.click(x.optInt("n")));
                     if (name.equals("type")) { now(o, h, "searching the site: " + x.optString("text")); return show(o, h, desk.b.type(x.optInt("n"), x.optString("text"), x.optBoolean("submit"))); }
@@ -604,6 +622,40 @@ How to work
             }
         }
         return "There is no such action.";
+    }
+
+    private static List<String> strings(JSONObject x, String key, int most) {
+        JSONArray a = x.optJSONArray(key);
+        List<String> l = new ArrayList<>();
+        for (int i = 0; a != null && i < a.length() && l.size() < most; i++) { String s = a.optString(i).trim(); if (!s.isEmpty() && !l.contains(s)) l.add(s); }
+        return l;
+    }
+
+    private String many(Order o, Helper h, JSONObject x, String question) {
+        List<String> urls = new ArrayList<>();
+        for (String u : strings(x, "urls", Reader.MOST)) { String a = address(o, u); if (!a.isEmpty() && !urls.contains(a)) urls.add(a); }
+        if (urls.isEmpty()) return "Give the pages in urls.";
+        String ask = question.isEmpty() ? h.job : question;
+        long at = SystemClock.elapsedRealtime();
+        java.util.concurrent.atomic.AtomicInteger back = new java.util.concurrent.atomic.AtomicInteger();
+        now(o, h, "opening " + urls.size() + " pages at once");
+        List<Reader.Got> l = reader.read(urls, over(o), () -> now(o, h, back.incrementAndGet() + " of " + urls.size() + " pages read"));
+        Reader.log(l, SystemClock.elapsedRealtime() - at);
+        int good = 0;
+        for (Reader.Got g : l) if (g.text.length() > 150) good++;
+        int room = Math.max(420, Math.min(2200, 16000 / Math.max(1, good)));
+        StringBuilder t = new StringBuilder(), none = new StringBuilder(), bad = new StringBuilder();
+        for (Reader.Got g : l) {
+            if (g.text.length() <= 150) { bad.append(bad.length() == 0 ? "" : ", ").append(site(g.url)); continue; }
+            o.pages.incrementAndGet();
+            String p = Reader.passages(g.text, ask, room), id = source(o, g.url, g.title);
+            if (p.isEmpty()) { none.append(none.length() == 0 ? "" : ", ").append(id).append(" ").append(Screen.cut(g.title, 40)); continue; }
+            String pic = g.picture.isEmpty() ? "" : picture(o, g.picture, g.title, h.name);
+            t.append("\n\n[").append(id).append("] ").append(g.title).append(" (").append(site(g.url)).append(")").append(pic.isEmpty() ? "" : " picture " + pic).append("\n").append(p);
+        }
+        changed(o);
+        return "Read " + good + " of " + urls.size() + " pages. Passages about: " + Screen.cut(ask, 120) + (t.length() == 0 ? "\nNothing about it was found on them." : t.toString())
+                + (none.length() == 0 ? "" : "\n\nNothing about it on: " + none) + (bad.length() == 0 ? "" : "\n\nDid not open: " + bad);
     }
 
     private String search(Order o, Helper h, String q) {
@@ -754,7 +806,7 @@ How to work
                     for (Picture x : o.pictures) ps.put(new JSONObject().put("src", x.src).put("about", x.about).put("by", x.by).put("file", x.file));
                     for (Helper h : o.helpers) hs.put(new JSONObject().put("name", h.name).put("work", h.work).put("job", h.job).put("app", h.app).put("phone", h.phone).put("state", h.state).put("now", h.now).put("result", h.result));
                     for (Line l : o.chat) ls.put(new JSONObject().put("who", l.who).put("to", l.to).put("text", l.text).put("at", l.at));
-                    all.put(new JSONObject().put("id", o.id).put("text", o.text).put("title", o.title).put("state", o.state).put("result", o.result).put("brief", o.brief).put("mood", o.mood).put("tone", o.tone).put("deep", o.deep).put("report", o.report).put("sources", ss).put("pictures", ps).put("helpers", hs).put("chat", ls));
+                    all.put(new JSONObject().put("id", o.id).put("text", o.text).put("title", o.title).put("state", o.state).put("result", o.result).put("brief", o.brief).put("mood", o.mood).put("tone", o.tone).put("deep", o.deep).put("pages", o.pages.get()).put("report", o.report).put("sources", ss).put("pictures", ps).put("helpers", hs).put("chat", ls));
                 }
                 File t = new File(c.getFilesDir(), "team.tmp");
                 Files.write(t.toPath(), all.toString().getBytes(StandardCharsets.UTF_8));
@@ -771,7 +823,7 @@ How to work
                 JSONObject j = all.getJSONObject(i);
                 Order o = new Order();
                 o.id = j.getLong("id"); o.text = j.optString("text"); o.title = j.optString("title"); o.result = j.optString("result"); o.state = j.optInt("state");
-                o.brief = j.optString("brief"); o.mood = j.optString("mood", "info"); o.tone = j.optInt("tone"); o.deep = j.optBoolean("deep", true); o.report = j.optJSONObject("report");
+                o.brief = j.optString("brief"); o.mood = j.optString("mood", "info"); o.tone = j.optInt("tone"); o.deep = j.optBoolean("deep", true); o.pages.set(j.optInt("pages")); o.report = j.optJSONObject("report");
                 JSONArray ss = j.optJSONArray("sources"), ps = j.optJSONArray("pictures");
                 for (int k = 0; ss != null && k < ss.length(); k++) o.sources.add(new Source(ss.getJSONObject(k).optString("url"), ss.getJSONObject(k).optString("title")));
                 for (int k = 0; ps != null && k < ps.length(); k++) { JSONObject x = ps.getJSONObject(k); Picture p = new Picture(x.optString("src"), x.optString("about"), x.optString("by")); p.file = x.optString("file"); o.pictures.add(p); }

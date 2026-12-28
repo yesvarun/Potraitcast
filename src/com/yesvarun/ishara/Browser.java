@@ -52,7 +52,8 @@ final class Browser {
             + "return JSON.stringify({title:document.title,url:location.href,ready:document.readyState,text:(document.body?document.body.innerText:'').replace(/[ \\t]+/g,' ').replace(/\\n\\s*\\n+/g,'\\n').slice(0,9000),things:o.join('\\n'),pictures:p})})()";
 
     private final Context c;
-    private WebView web;
+    private volatile WebView web;
+    private volatile boolean dead;
     private JSONObject last;
 
     Browser(Context context) { c = context; }
@@ -79,6 +80,14 @@ final class Browser {
         CookieManager.getInstance().setAcceptThirdPartyCookies(w, false);
         w.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !Web.looksPublic(r.getUrl().toString()); }        // apps, phone numbers and the like stay closed
+            /** All browsers share one engine. When a page brings it down, only the pages are lost, not Ishara. */
+            @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
+                Log.w("Ishara", "browser engine stopped, crashed=" + d.didCrash());
+                dead = true;
+                if (web == v) web = null;
+                v.destroy();
+                return true;
+            }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 String u = r.getUrl().toString();
                 return u.startsWith("data:") || u.startsWith("blob:") || Web.looksPublic(u) ? null : new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
@@ -112,6 +121,7 @@ final class Browser {
         int still = 0;
         JSONObject now = null;
         while (SystemClock.elapsedRealtime() < end) {
+            if (dead) throw new IOException("this page was too heavy for the phone. Take another one, or read_page");
             SystemClock.sleep(450);
             try {
                 String r = js(READ);
@@ -134,9 +144,11 @@ final class Browser {
     Page open(String url) throws IOException {
         String u = Web.secure(url.matches("(?i)https?://.*") ? url : "https://" + url);
         Web.check(u);
+        dead = false;
         if (web == null) web = main(this::make, 8000);
         if (web == null) throw new IOException("the browser did not start");
         main(() -> { web.loadUrl(u); return 1; }, 3000);
+        if (BuildConfig.DEBUG && u.endsWith("/crash")) { SystemClock.sleep(1500); main(() -> { web.loadUrl("chrome://crash"); return 1; }, 3000); SystemClock.sleep(1500); }      // the tests bring it down on purpose
         return settle(16000);
     }
 

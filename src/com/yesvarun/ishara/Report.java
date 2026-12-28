@@ -226,7 +226,7 @@ How to build the report
                 : "--bg:#F2F4FA;--card:#FFFFFF;--ink:#141A2E;--soft:#545D78;--accent:#2B47C9;--track:#E3E8F6;--gold:#7A4B00;--goldbg:#FFE7B3;--warn:#8E2A14;--warnbg:#FDE6DF";
         return "<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><style>:root{" + colors + "}" + CSS + "</style></head><body><header><h1>" + rich(r.optString("headline"), o) + "</h1><div class='meta'>"
                 + esc(when) + "</div></header>" + b + (src.length() == 0 ? "" : "<section class='foot'><h2>Sources</h2><ol>" + src + "</ol></section>")
-                + "<footer>" + (who.length() == 0 ? "" : "Aladin's team: " + esc(who.toString()) + ". ") + "Made by AI. Check prices, times and important facts before you act on them.</footer></body></html>";
+                + "<footer>" + (o.pages.get() < 2 ? "" : o.pages.get() + " pages read. ") + (who.length() == 0 ? "" : "Aladin's team: " + esc(who.toString()) + ". ") + "Made by AI. Check prices, times and important facts before you act on them.</footer></body></html>";
     }
 
     private static final String CSS = "*{box-sizing:border-box}body{margin:0;padding:8px 18px 40px;background:var(--bg);color:var(--ink);font:17px/1.55 sans-serif;overflow-wrap:break-word;-webkit-text-size-adjust:none}"

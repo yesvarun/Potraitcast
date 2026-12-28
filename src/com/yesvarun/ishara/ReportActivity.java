@@ -49,6 +49,7 @@ public final class ReportActivity extends Activity {
         web.setBackgroundColor(getColor(R.color.bg));
         web.setVerticalScrollBarEnabled(false);
         web.setWebViewClient(new WebViewClient() {
+            @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) { finish(); return true; }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
                 if ("https".equals(u.getScheme()) || "http".equals(u.getScheme())) try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (android.content.ActivityNotFoundException e) { Toast.makeText(ReportActivity.this, "No browser found", Toast.LENGTH_SHORT).show(); }
@@ -80,6 +81,7 @@ public final class ReportActivity extends Activity {
         if (order == null) return;
         WebView paper = new WebView(this);
         paper.setWebViewClient(new WebViewClient() {
+            @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) { return true; }
             @Override public void onPageFinished(WebView v, String u) {
                 ((PrintManager) getSystemService(Context.PRINT_SERVICE)).print(order.title, v.createPrintDocumentAdapter(order.title), new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build());
             }
