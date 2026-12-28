@@ -38,10 +38,10 @@ final class Team {
     static final int WORKING = 0, DONE = 1, FAILED = 2, STOPPED = 3, WAITING = 4, ASKING = 5;
     private static final String[] NAMES = {"Fakrudin", "Salahudin", "Nasrudin", "Badrudin", "Kamaludin", "Jalaludin", "Shamsudin", "Nizamudin", "Qamrudin", "Ziaudin",
             "Moinudin", "Shahabudin", "Burhanudin", "Imamudin", "Sirajudin", "Najmudin", "Tajudin", "Riazudin", "Azharudin", "Nurudin"};
-    private static final String[] CHIEF_MODELS = {Brain.SMART, Brain.QUICK, Brain.SPARE}, HELPER_MODELS = {Brain.QUICK, Brain.SPARE};
+    static final String[] CHIEF_MODELS = {Brain.SMART, Brain.QUICK, Brain.SPARE}, HELPER_MODELS = {Brain.QUICK, Brain.SPARE};
     private static final String SEARCHER = "gemini-2.5-flash-lite";         // the only one that may search on a free key
     private static final int MOST_HELPERS = 8, ROUNDS = 14, KEEP = 30;
-    private static final long MOST_TIME = 40 * 60000L;
+    private static final long MOST_TIME = 40 * 60000L, BOOK_TIME = 180 * 60000L;
 
     static final class Line {
         final String who, to, text; final long at;
@@ -72,6 +72,10 @@ final class Team {
         String known = "", must = "";
         boolean asks;
         volatile boolean planned;
+        /** A whole book, chapter by chapter. */
+        boolean book;
+        final List<Book.Chapter> chapters = new CopyOnWriteArrayList<>();
+        int written() { int n = 0; for (Book.Chapter c : chapters) if (c.done) n++; return n; }
         String whole() { return text + (answers.isEmpty() ? "" : "\n\nThe owner's answers to your questions. They count more than anything you would assume:\n" + answers) + (known.isEmpty() ? "" : "\n\nAlready found out before, for this same owner:\n" + known); }
         final java.util.concurrent.atomic.AtomicInteger pages = new java.util.concurrent.atomic.AtomicInteger();
         final List<Source> sources = new CopyOnWriteArrayList<>();
@@ -83,9 +87,10 @@ final class Team {
         int finished() { int n = 0; for (Helper h : helpers) if (h.over()) n++; return n; }
         String now() {
             if (state == ASKING) return "Aladin has questions for you";
-            if (state == DONE) return "Done";
+            if (state == DONE) return chapters.isEmpty() || written() == chapters.size() ? "Done" : "Done, " + (chapters.size() - written()) + " chapters missing";
             if (state == FAILED) return "Not finished";
             if (state == STOPPED) return "Stopped";
+            if (!chapters.isEmpty()) return written() == chapters.size() ? "Aladin is writing the first pages" : written() + " of " + chapters.size() + " chapters ready" + (pages.get() == 0 ? "" : ", " + pages.get() + " pages read");
             return helpers.isEmpty() ? asks ? "Aladin is thinking about what to ask" : "Aladin is planning" : finished() == helpers.size() ? "Aladin is checking" : finished() + " of " + helpers.size() + " ready" + (pages.get() == 0 ? "" : ", " + pages.get() + " pages read");
         }
     }
@@ -100,7 +105,7 @@ final class Team {
     private final Memory memory;
     private final TeamNotes notes;
     private final List<Order> orders = new CopyOnWriteArrayList<>();
-    private final ExecutorService pool = Executors.newCachedThreadPool(), disk = Executors.newSingleThreadExecutor();
+    final ExecutorService pool = Executors.newCachedThreadPool(), disk = Executors.newSingleThreadExecutor();
     private final Semaphore desks = new Semaphore(8, true);
     private final Reader reader;
     private final AppBook book;
@@ -137,14 +142,14 @@ final class Team {
     void watch(Runnable r) { watchers.add(r); }
     void unwatch(Runnable r) { watchers.remove(r); }
 
-    private void changed(Order o) {
+    void changed(Order o) {
         synchronized (watchers) { for (Runnable r : watchers) main.post(r); }
         if (o != null && o.state == WORKING) notes.working(running());
         save();
     }
     private List<Order> running() { List<Order> l = new ArrayList<>(); for (Order o : orders) if (o.state == WORKING) l.add(o); return l; }
 
-    private void say(Order o, String who, String to, String text) {
+    void say(Order o, String who, String to, String text) {
         if (text == null || text.trim().isEmpty()) return;
         o.chat.add(new Line(who, to, text.trim(), System.currentTimeMillis()));
         Log.i("Ishara", "team " + who + (to.isEmpty() ? "" : " to " + to) + ": " + Screen.cut(text.replace('\n', ' '), 160));
@@ -154,10 +159,18 @@ final class Team {
     // ---- orders -----------------------------------------------------------------------------
 
     /** Takes an order and starts at once. */
-    Order take(String text) { return take(text, store.tone(), store.deepWork()); }
+    Order take(String text) { return take(text, store.tone(), store.depth()); }
     /** A deep order starts with Aladin's questions. */
-    Order take(String text, int tone, boolean deep) { Order o = new Order(); o.asks = deep; return take(o, text, tone, deep); }
-    Order again(Order was) { Order o = new Order(); o.asks = was.deep && was.form == null && was.known.isEmpty(); o.answers = was.answers; o.known = was.known; o.sources.addAll(was.known.isEmpty() ? new ArrayList<>() : was.sources); return take(o, was.text, was.tone, was.deep); }
+    Order take(String text, int tone, int depth) { Order o = new Order(); o.book = depth == 2 || Book.wanted(text); o.asks = depth > 0 || o.book; return take(o, text, tone, o.asks); }
+    /** Writes the chapters that are still missing, for example when the free limit was used up. */
+    void goOnWriting(Order o) {
+        synchronized (o) { if (o.state == WORKING || o.state == ASKING || o.chapters.isEmpty()) return; o.state = WORKING; }
+        o.stop = false;
+        o.began = SystemClock.elapsedRealtime();
+        say(o, "You", CHIEF, "Write the missing chapters.");
+        pool.execute(() -> run(o));
+    }
+    Order again(Order was) { Order o = new Order(); o.asks = was.deep && was.form == null && was.known.isEmpty(); o.answers = was.answers; o.known = was.known; o.book = was.book; o.sources.addAll(was.known.isEmpty() ? new ArrayList<>() : was.sources); return take(o, was.text, was.tone, was.deep); }
 
     /** The owner's answers are in, or he skipped them: now the work begins. */
     void answer(Order o, String answers) {
@@ -216,15 +229,16 @@ final class Team {
         else notes.working(l);
     }
 
-    private static boolean late(Order o) { return SystemClock.elapsedRealtime() - o.began > MOST_TIME; }
+    static boolean late(Order o) { return SystemClock.elapsedRealtime() - o.began > (o.book ? BOOK_TIME : MOST_TIME); }
     private static BooleanSupplier over(Order o) { return () -> o.stop || late(o); }
 
     private void run(Order o) {
-        synchronized (awake) { awake.acquire(MOST_TIME + 60000); }
+        synchronized (awake) { awake.acquire((o.book ? BOOK_TIME : MOST_TIME) + 60000); }
         try {
             if (store.apiKey().isEmpty()) { finish(o, FAILED, "Add your Gemini API key in the Ishara app first."); return; }
             if (o.asks && questions(o)) return;
             o.asks = false;
+            if (o.book) { new Book(this, store).run(o); return; }
             plan(o);
             work(o, o.helpers);
             if (o.stop) return;
@@ -290,7 +304,7 @@ You are Aladin, chief of staff. Your report on the owner's order is finished. No
     }
 
     /** What could be done now, offered together with the report. */
-    private void offer(Order o, JSONObject report) {
+    void offer(Order o, JSONObject report) {
         if (!o.deep || o.stop) return;
         try {
             StringBuilder t = new StringBuilder("The order: ").append(o.whole()).append("\n\nYour report:\n").append(Screen.cut(Report.cited(report), 14000)).append("\n\nThe owner's apps:").append(book.forPlan());
@@ -300,7 +314,7 @@ You are Aladin, chief of staff. Your report on the owner's order is finished. No
         } catch (Gemini.Problem | JSONException e) { Log.w("Ishara", "no offer: " + e.getMessage()); }      // the report matters more
     }
 
-    private void finish(Order o, int state, String result) {
+    void finish(Order o, int state, String result) {
         if (o.state != WORKING) return;
         o.state = state;
         o.result = result;
@@ -313,7 +327,7 @@ You are Aladin, chief of staff. Your report on the owner's order is finished. No
 
     // ---- Aladin -----------------------------------------------------------------------------
 
-    private String facts() {
+    String facts() {
         return "\nToday is " + new java.text.SimpleDateFormat("EEEE d MMMM yyyy, HH:mm", Locale.ENGLISH).format(new java.util.Date()) + ". The owner lives in Punjab, India; prices are in rupees.\n"
                 + "The owner reads " + (store.language() == 0 ? "the language and script the order is written in" : IsharaService.TONGUES[store.language()]) + ".\n";
     }
@@ -379,12 +393,19 @@ This order goes on from an earlier report. The owner now wants the things marked
         for (Helper h : o.helpers) say(o, CHIEF, h.name, h.job);
     }
 
-    private Helper hire(Order o, JSONObject q) {
+    String freeName(Order o) {
         Set<String> taken = new HashSet<>();
         for (Order x : running()) for (Helper h : x.helpers) if (!h.over()) taken.add(h.name);
         for (Helper h : o.helpers) taken.add(h.name);
+        String n;
+        do n = NAMES[dice.nextInt(NAMES.length)]; while (taken.contains(n) && taken.size() < NAMES.length);
+        return n;
+    }
+    Helper hand(Order o, String work, String job) { Helper h = new Helper(); h.name = freeName(o); h.work = work; h.job = job; o.helpers.add(h); return h; }
+
+    private Helper hire(Order o, JSONObject q) {
         Helper h = new Helper();
-        do h.name = NAMES[dice.nextInt(NAMES.length)]; while (taken.contains(h.name) && taken.size() < NAMES.length);
+        h.name = freeName(o);
         h.work = Screen.cut(Screen.str(q.optString("work")), 28);
         h.job = q.optString("job");
         h.phone = q.optBoolean("needs_phone");
@@ -479,7 +500,7 @@ The report
     }
 
     /** Brings only the pictures that the report shows onto the phone, small enough to keep. */
-    private void fetchPictures(Order o, String report) {
+    void fetchPictures(Order o, String report) {
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"P(\\d{1,2})\"").matcher(report);
         Set<Integer> want = new java.util.TreeSet<>();
         while (m.find()) want.add(Integer.parseInt(m.group(1)));
@@ -507,7 +528,7 @@ The report
         for (java.util.concurrent.Future<?> x : l) try { x.get(25, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception ignored) {}
     }
 
-    private File keep(Order o, String name) throws IOException {
+    File keep(Order o, String name) throws IOException {
         File d = folder(o);
         if (!d.isDirectory() && !d.mkdirs()) throw new IOException("no space");
         return new File(d, name);
@@ -527,7 +548,7 @@ The report
         catch (InterruptedException e) { Thread.currentThread().interrupt(); }
     }
 
-    private void now(Order o, Helper h, String what) { h.now = Screen.cut(what, 70); changed(o); }
+    void now(Order o, Helper h, String what) { h.now = Screen.cut(what, 70); changed(o); }
 
     private static final String HELPER = """
 You are %s, a helper in Aladin's team on the owner's phone. Your job title is "%s". You work alone on your piece while your teammates do theirs at the same time.
@@ -652,7 +673,7 @@ How to work
 
     /** "S2", an address, or nothing. */
     static String address(Order o, String u) {
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\[?S(\\d{1,3})]?$").matcher(u.trim());
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\[?S(\\d{1,4})]?$").matcher(u.trim());
         if (!m.find()) return u.trim();
         int n = Integer.parseInt(m.group(1));
         return n < 1 || n > o.sources.size() ? "" : o.sources.get(n - 1).url;
@@ -736,14 +757,14 @@ How to work
         return "There is no such action.";
     }
 
-    private static List<String> strings(JSONObject x, String key, int most) {
+    static List<String> strings(JSONObject x, String key, int most) {
         JSONArray a = x.optJSONArray(key);
         List<String> l = new ArrayList<>();
         for (int i = 0; a != null && i < a.length() && l.size() < most; i++) { String s = a.optString(i).trim(); if (!s.isEmpty() && !l.contains(s)) l.add(s); }
         return l;
     }
 
-    private String many(Order o, Helper h, JSONObject x, String question) {
+    String many(Order o, Helper h, JSONObject x, String question) {
         List<String> urls = new ArrayList<>();
         for (String u : strings(x, "urls", Reader.MOST)) { String a = address(o, u); if (!a.isEmpty() && !urls.contains(a)) urls.add(a); }
         if (urls.isEmpty()) return "Give the pages in urls.";
@@ -770,7 +791,7 @@ How to work
                 + (none.length() == 0 ? "" : "\n\nNothing about it on: " + none) + (bad.length() == 0 ? "" : "\n\nDid not open: " + bad);
     }
 
-    private String search(Order o, Helper h, String q) {
+    String search(Order o, Helper h, String q) {
         if (q.isEmpty()) return "Say what to search for.";
         String model = store.paid() ? Brain.QUICK : SEARCHER;
         if (!Pace.isFull(model)) try {
@@ -847,7 +868,7 @@ How to work
 
     // ---- asking -----------------------------------------------------------------------------
 
-    private JSONObject ask(String[] models, String rules, String text, String shape, Order o) throws Gemini.Problem, JSONException {
+    JSONObject ask(String[] models, String rules, String text, String shape, Order o) throws Gemini.Problem, JSONException {
         Gemini.Problem last = new Gemini.Problem(0, "Gemini has no room for more questions right now. Try Again later.");
         for (int i = 0; i < 6; i++) {
             if (over(o).getAsBoolean() && i > 0) throw last;
@@ -857,11 +878,11 @@ How to work
             JSONObject body = new JSONObject().put("systemInstruction", new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", rules))))
                     .put("contents", new JSONArray().put(new JSONObject().put("role", "user").put("parts", new JSONArray().put(new JSONObject().put("text", text))))).put("generationConfig", gen);
             try {
-                try { return new JSONObject(Gemini.generate(store, m, body, shape.equals(Report.SHAPE) ? 170000 : 70000)); }
+                try { return new JSONObject(Gemini.generate(store, m, body, shape.equals(Report.SHAPE) ? 170000 : o.book ? 120000 : 70000)); }
                 catch (Gemini.Problem e) {
                     if (e.code != 400) throw e;
                     gen.remove("thinkingConfig");
-                    return new JSONObject(Gemini.generate(store, m, body, shape.equals(Report.SHAPE) ? 170000 : 70000));
+                    return new JSONObject(Gemini.generate(store, m, body, shape.equals(Report.SHAPE) ? 170000 : o.book ? 120000 : 70000));
                 }
             } catch (JSONException e) { last = new Gemini.Problem(0, "Gemini's answer could not be read."); }
             catch (Gemini.Problem e) {
@@ -915,6 +936,13 @@ How to work
 
     private File file() { return new File(c.getFilesDir(), "team.json"); }
 
+    /** The text of the chapters lies in files of its own. */
+    private static JSONArray chapters(Order o) throws JSONException {
+        JSONArray a = new JSONArray();
+        for (Book.Chapter x : o.chapters) a.put(new JSONObject().put("title", x.title).put("about", x.about).put("helper", x.helper).put("queries", new JSONArray(x.queries)).put("parts", new JSONArray(x.parts)).put("done", x.done).put("words", x.words));
+        return a;
+    }
+
     private volatile boolean saving;
     private void save() {
         if (saving) return;
@@ -930,7 +958,7 @@ How to work
                     for (Picture x : o.pictures) ps.put(new JSONObject().put("src", x.src).put("about", x.about).put("by", x.by).put("file", x.file));
                     for (Helper h : o.helpers) hs.put(new JSONObject().put("name", h.name).put("work", h.work).put("job", h.job).put("app", h.app).put("phone", h.phone).put("state", h.state).put("now", h.now).put("result", h.result));
                     for (Line l : o.chat) ls.put(new JSONObject().put("who", l.who).put("to", l.to).put("text", l.text).put("at", l.at));
-                    all.put(new JSONObject().put("id", o.id).put("text", o.text).put("title", o.title).put("state", o.state).put("result", o.result).put("brief", o.brief).put("mood", o.mood).put("tone", o.tone).put("deep", o.deep).put("pages", o.pages.get()).put("form", o.form).put("next", o.next).put("answers", o.answers).put("known", o.known).put("must", o.must).put("report", o.report).put("sources", ss).put("pictures", ps).put("helpers", hs).put("chat", ls));
+                    all.put(new JSONObject().put("id", o.id).put("text", o.text).put("title", o.title).put("state", o.state).put("result", o.result).put("brief", o.brief).put("mood", o.mood).put("tone", o.tone).put("deep", o.deep).put("pages", o.pages.get()).put("form", o.form).put("next", o.next).put("answers", o.answers).put("known", o.known).put("must", o.must).put("book", o.book).put("chapters", chapters(o)).put("report", o.report).put("sources", ss).put("pictures", ps).put("helpers", hs).put("chat", ls));
                 }
                 File t = new File(c.getFilesDir(), "team.tmp");
                 Files.write(t.toPath(), all.toString().getBytes(StandardCharsets.UTF_8));
@@ -948,6 +976,17 @@ How to work
                 Order o = new Order();
                 o.id = j.getLong("id"); o.text = j.optString("text"); o.title = j.optString("title"); o.result = j.optString("result"); o.state = j.optInt("state");
                 o.brief = j.optString("brief"); o.mood = j.optString("mood", "info"); o.tone = j.optInt("tone"); o.deep = j.optBoolean("deep", true); o.pages.set(j.optInt("pages")); o.form = j.optJSONObject("form"); o.next = j.optJSONObject("next"); o.answers = j.optString("answers"); o.known = j.optString("known"); o.must = j.optString("must"); o.report = j.optJSONObject("report");
+                o.book = j.optBoolean("book");
+                JSONArray cs = j.optJSONArray("chapters");
+                for (int k = 0; cs != null && k < cs.length(); k++) {
+                    JSONObject x = cs.getJSONObject(k);
+                    Book.Chapter p = new Book.Chapter();
+                    p.title = x.optString("title"); p.about = x.optString("about"); p.helper = x.optString("helper"); p.words = x.optInt("words");
+                    p.queries.addAll(strings(x, "queries", 9)); p.parts.addAll(strings(x, "parts", 9));
+                    p.file = new File(folder(o), "chapter" + (k + 1) + ".md");
+                    p.done = x.optBoolean("done") && p.file.exists();
+                    o.chapters.add(p);
+                }
                 JSONArray ss = j.optJSONArray("sources"), ps = j.optJSONArray("pictures");
                 for (int k = 0; ss != null && k < ss.length(); k++) o.sources.add(new Source(ss.getJSONObject(k).optString("url"), ss.getJSONObject(k).optString("title")));
                 for (int k = 0; ps != null && k < ps.length(); k++) { JSONObject x = ps.getJSONObject(k); Picture p = new Picture(x.optString("src"), x.optString("about"), x.optString("by")); p.file = x.optString("file"); o.pictures.add(p); }
@@ -960,7 +999,7 @@ How to work
                     o.helpers.add(h);
                 }
                 for (int k = 0; k < ls.length(); k++) { JSONObject x = ls.getJSONObject(k); o.chat.add(new Line(x.optString("who"), x.optString("to"), x.optString("text"), x.optLong("at"))); }
-                if (o.state == WORKING) { o.state = STOPPED; o.chat.add(new Line(CHIEF, "You", "The phone closed Ishara while we were working. Tap Again to restart this order.", System.currentTimeMillis())); }
+                if (o.state == WORKING) { o.state = STOPPED; o.chat.add(new Line(CHIEF, "You", "The phone closed Ishara while we were working. " + (o.chapters.isEmpty() ? "Tap Again to restart this order." : "The finished chapters are kept. Tap “Write the missing chapters” to go on."), System.currentTimeMillis())); }
                 orders.add(o);
             }
         } catch (IOException | JSONException e) { Log.w("Ishara", "team not loaded", e); }

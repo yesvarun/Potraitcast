@@ -35,6 +35,8 @@ final class Web {
         return address.matches("(?i)https?://.*") && h.contains(".") && !h.endsWith(".local") && !h.matches("(127|10|0)\\..*|192\\.168\\..*|169\\.254\\..*|172\\.(1[6-9]|2\\d|3[01])\\..*|\\[.*");
     }
 
+    /** What an open interface answers, as it is. */
+    static String raw(String address) throws IOException { byte[] b = get(address, false).raw; return b == null ? "" : new String(b, java.nio.charset.StandardCharsets.UTF_8); }
     static Page read(String address) throws IOException { return get(address, false); }
     /** A picture, at most 4 MB. */
     static byte[] picture(String address) throws IOException { return get(address, true).raw; }
@@ -65,6 +67,7 @@ final class Web {
                 p.url = a;
                 p.raw = o.toByteArray();
                 if (image) return p;
+                if (type.contains("json")) { p.title = u.getHost(); p.text = Screen.cut(new String(p.raw, java.nio.charset.StandardCharsets.UTF_8), MOST); return p; }
                 Matcher m = Pattern.compile("(?i)charset=[\"']?([a-z0-9_-]+)").matcher(type + " " + new String(o.toByteArray(), 0, Math.min(2000, o.size()), "ISO-8859-1"));
                 String html;
                 try { html = o.toString(m.find() ? m.group(1) : "UTF-8"); } catch (java.io.UnsupportedEncodingException e) { html = o.toString("UTF-8"); }

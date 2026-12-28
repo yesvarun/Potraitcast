@@ -90,6 +90,8 @@ public final class TeamActivity extends Activity {
         if (BuildConfig.DEBUG && i.hasExtra("sites")) open = SITES;
         if (BuildConfig.DEBUG && i.hasExtra("form")) for (Team.Order o : team.orders()) if (o.state == Team.ASKING || i.hasExtra("next") && o.next != null) { form(o, i.hasExtra("next")); break; }
         i.removeExtra("form");
+        if (BuildConfig.DEBUG && i.hasExtra("qwen")) store.qwenKey(i.getStringExtra("qwen"));
+        if (BuildConfig.DEBUG && i.hasExtra("goon")) { for (Team.Order o : team.orders()) if (!o.chapters.isEmpty()) { team.goOnWriting(o); break; } i.removeExtra("goon"); }
         if (BuildConfig.DEBUG && i.hasExtra("signout")) SignInActivity.signOut(store, () -> build(true));
         i.removeExtra("signin");
         i.removeExtra("order");
@@ -104,7 +106,7 @@ public final class TeamActivity extends Activity {
         LinearLayout how = new LinearLayout(this);
         how.setPadding(px(14), px(10), px(14), 0);
         tone = small("", v -> pick("Tone of the report", Tone.NAMES, store.tone(), i -> { store.tone(i); options(); }));
-        depth = small("", v -> { store.deepWork(!store.deepWork()); options(); });
+        depth = small("", v -> pick("How deep", new String[]{"Quick answer", "Go deep", "Full book, up to 200 pages"}, store.depth(), i -> { store.depth(i); options(); }));
         how.addView(tone, share(0));
         how.addView(depth, share(8));
         both.addView(how);
@@ -136,7 +138,7 @@ public final class TeamActivity extends Activity {
 
     private void options() {
         tone.setText("Tone: " + Tone.NAMES[store.tone()]);
-        depth.setText(store.deepWork() ? "Go deep" : "Quick");
+        depth.setText(new String[]{"Quick", "Go deep", "Full book"}[store.depth()]);
     }
 
     private void pick(String title, String[] names, int now, java.util.function.IntConsumer then) {
@@ -196,6 +198,9 @@ public final class TeamActivity extends Activity {
         more.addView(small("Sign in", v -> { open = SITES; build(true); }), share(8));
         more.addView(small("Sound", v -> sounds()), share(8));
         page.addView(more, below(14));
+        LinearLayout.LayoutParams qp = below(8);
+        qp.height = px(48);
+        page.addView(small(store.qwenKey().isEmpty() ? "Add Qwen as a second writer, free" : "Qwen writes too", v -> qwen()), qp);
         if (team.orders().isEmpty()) {
             LinearLayout c = card();
             c.addView(text("Ask one simple, big thing. Aladin first asks what matters to you. Then his helpers study it in your apps and on websites at the same time, and you get a full report. After it he asks what to do next, such as tickets or a hotel, and gets it ready for you.", 16, ink, false));
@@ -227,6 +232,24 @@ public final class TeamActivity extends Activity {
                 }
             }
         }
+    }
+
+    /** A second AI, with the owner's own free key. */
+    private void qwen() {
+        EditText x = new EditText(this);
+        x.setHint("gsk_…");
+        x.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        android.widget.FrameLayout q = new android.widget.FrameLayout(this);
+        q.setPadding(px(22), px(8), px(22), 0);
+        q.addView(x);
+        AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle("Qwen").setMessage("Qwen writes some chapters of a book, so that your Gemini limit lasts longer. It runs at Groq, with your own free key. It gets your order and the notes from websites, never your voice or your screen.").setView(q)
+                .setPositiveButton("Save", (a, w) -> {
+                    String k = x.getText().toString().trim();
+                    if (k.isEmpty()) return;
+                    new Thread(() -> { String bad = Qwen.check(store, k); if (bad.isEmpty()) store.qwenKey(k); runOnUiThread(() -> { Toast.makeText(this, bad.isEmpty() ? "Qwen is in the team" : bad, Toast.LENGTH_LONG).show(); if (visible) build(false); }); }).start();
+                }).setNeutralButton("Get a free key", (a, w) -> { try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://console.groq.com/keys"))); } catch (android.content.ActivityNotFoundException e) { Toast.makeText(this, "No browser found", Toast.LENGTH_SHORT).show(); } });
+        if (store.qwenKey().isEmpty()) d.setNegativeButton("Cancel", null); else d.setNegativeButton("Remove Qwen", (a, w) -> { store.qwenKey(""); build(false); });
+        d.show();
     }
 
     /** What Aladin has learned about the apps on this phone. */
@@ -345,6 +368,12 @@ public final class TeamActivity extends Activity {
         if (o.state == Team.ASKING || o.next != null && o.state != Team.WORKING) {
             Button q = small(o.state == Team.ASKING ? "Answer the questions" : "What should I do now?", v -> form(o, o.state != Team.ASKING));
             q.setBackgroundResource(R.drawable.btn); q.setTextColor(getColor(R.color.on_accent));
+            LinearLayout.LayoutParams qp = below(14);
+            qp.height = px(50);
+            page.addView(q, qp);
+        }
+        if (!o.chapters.isEmpty() && o.written() < o.chapters.size() && o.state != Team.WORKING) {
+            Button q = small("Write the missing chapters", v -> team.goOnWriting(o));
             LinearLayout.LayoutParams qp = below(14);
             qp.height = px(50);
             page.addView(q, qp);

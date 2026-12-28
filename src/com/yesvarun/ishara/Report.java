@@ -60,7 +60,7 @@ This owner wants a complete study, not a summary
 
     // ---- as plain text ----------------------------------------------------------------------
 
-    private static final Pattern SOURCE = Pattern.compile("\\s*\\[(S\\d{1,3}(?:\\s*,\\s*S\\d{1,3})*)]");
+    private static final Pattern SOURCE = Pattern.compile("\\s*\\[(S\\d{1,4}(?:\\s*,\\s*S\\d{1,4})*)]");
     private static String bare(String s) { return SOURCE.matcher(s).replaceAll("").replace("**", "").trim(); }
 
     static String plain(JSONObject r) {
@@ -236,8 +236,10 @@ This owner wants a complete study, not a summary
             }
             if (s.length() > 0) b.append("<section>").append(s).append("</section>");
         }
-        StringBuilder src = new StringBuilder();
-        Matcher m = Pattern.compile("S(\\d{1,3})").matcher(r.toString());
+        StringBuilder src = new StringBuilder(), whole = new StringBuilder(r.toString());
+        String book = chapters(o);
+        for (Book.Chapter c : o.chapters) if (c.done) whole.append(c.text());
+        Matcher m = Pattern.compile("\\bS(\\d{1,4})\\b").matcher(whole);
         java.util.TreeSet<Integer> used = new java.util.TreeSet<>();
         while (m.find()) { int n = Integer.parseInt(m.group(1)); if (n >= 1 && n <= o.sources.size()) used.add(n); }
         for (int n : used) src.append("<li value='").append(n).append("'>").append(link("S" + n, o, o.sources.get(n - 1).title.isEmpty() ? o.sources.get(n - 1).url : o.sources.get(n - 1).title, "")).append("</li>");
@@ -246,8 +248,50 @@ This owner wants a complete study, not a summary
         String colors = dark ? "--bg:#0D111D;--card:#181E2F;--ink:#EAEEFB;--soft:#A5AEC8;--accent:#9DB0FF;--track:#262F47;--gold:#FFC24B;--goldbg:#3A2C0C;--warn:#FFB4A3;--warnbg:#3A1A14"
                 : "--bg:#F2F4FA;--card:#FFFFFF;--ink:#141A2E;--soft:#545D78;--accent:#2B47C9;--track:#E3E8F6;--gold:#7A4B00;--goldbg:#FFE7B3;--warn:#8E2A14;--warnbg:#FDE6DF";
         return "<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><style>:root{" + colors + "}" + CSS + "</style></head><body><header><h1>" + rich(r.optString("headline"), o) + "</h1><div class='meta'>"
-                + esc(when) + "</div></header>" + b + (src.length() == 0 ? "" : "<section class='foot'><h2>Sources</h2><ol>" + src + "</ol></section>")
+                + esc(when) + "</div></header>" + b + book + (src.length() == 0 ? "" : "<section class='foot'><h2>Sources</h2><ol>" + src + "</ol></section>")
                 + "<footer>" + (o.pages.get() < 2 ? "" : o.pages.get() + " pages read. ") + (who.length() == 0 ? "" : "Aladin's team: " + esc(who.toString()) + ". ") + "Made by AI. Check prices, times and important facts before you act on them.</footer></body></html>";
+    }
+
+    /** The chapters: headings, lists, tables and source numbers, nothing else. */
+    private static String chapters(Team.Order o) {
+        if (o.chapters.isEmpty()) return "";
+        StringBuilder list = new StringBuilder("<section class='toc'><h2>Contents</h2><ol>"), b = new StringBuilder();
+        for (int i = 0; i < o.chapters.size(); i++) {
+            Book.Chapter c = o.chapters.get(i);
+            list.append("<li value='").append(i + 1).append("'>").append(c.done ? "<a href='#c" + (i + 1) + "'>" + esc(c.title) + "</a>" : esc(c.title) + " <span class='meta'>(not written yet)</span>").append("</li>");
+            if (c.done) b.append("<section class='chapter' id='c").append(i + 1).append("'><div class='meta'>").append(i + 1).append("</div><h1>").append(esc(c.title)).append("</h1>").append(text(c.text(), o)).append("</section>");
+        }
+        return list.append("</ol></section>").append(b).toString();
+    }
+
+    static String text(String md, Team.Order o) {
+        StringBuilder b = new StringBuilder();
+        String open = "";
+        boolean head = false;
+        for (String raw : md.split("\n")) {
+            String l = raw.trim();
+            boolean bullet = l.matches("^[-*•] .+"), number = l.matches("^\\d{1,2}[.)] .+"), row = l.startsWith("|") && l.length() > 2;
+            String now = bullet ? "ul" : number ? "ol" : row ? "table" : "";
+            if (!now.equals(open)) {
+                if (!open.isEmpty()) b.append("</").append(open).append(">").append(open.equals("table") ? "</div>" : "");
+                if (!now.isEmpty()) b.append(now.equals("table") ? "<div class='wide'>" : "").append("<").append(now).append(now.equals("table") ? "" : " class='md'").append(">");
+                open = now;
+                head = row;
+            }
+            if (l.isEmpty() || l.matches("^-{3,}$")) continue;
+            if (row) {
+                if (l.matches("^[|:\\- ]+$")) continue;
+                b.append("<tr>");
+                for (String x : l.replaceAll("^\\||\\|$", "").split("\\|")) b.append(head ? "<th>" : "<td>").append(rich(x, o)).append(head ? "</th>" : "</td>");
+                b.append("</tr>");
+                head = false;
+            } else if (bullet) b.append("<li>").append(rich(l.substring(2), o)).append("</li>");
+            else if (number) b.append("<li>").append(rich(l.replaceFirst("^\\d{1,2}[.)] ", ""), o)).append("</li>");
+            else if (l.startsWith("#")) b.append(l.startsWith("###") ? "<h3>" : "<h2>").append(rich(l.replaceAll("^#+ *", ""), o)).append(l.startsWith("###") ? "</h3>" : "</h2>");
+            else b.append("<p>").append(rich(l, o)).append("</p>");
+        }
+        if (!open.isEmpty()) b.append("</").append(open).append(">").append(open.equals("table") ? "</div>" : "");
+        return b.toString();
     }
 
     private static final String CSS = "*{box-sizing:border-box}body{margin:0;padding:8px 18px 40px;background:var(--bg);color:var(--ink);font:17px/1.55 sans-serif;overflow-wrap:break-word;-webkit-text-size-adjust:none}"
@@ -264,5 +308,6 @@ This owner wants a complete study, not a summary
             + ".act{background:var(--card);border-radius:18px;padding:14px 16px 16px;margin-top:12px}a.btn{display:block;text-align:center;margin-top:12px;font-weight:700;text-decoration:none;padding:12px;border-radius:14px;background:var(--accent);color:var(--bg)}"
             + ".num{font-size:46px;line-height:1.1;font-weight:700;color:var(--accent);letter-spacing:-.02em}.of{color:var(--soft);margin-top:4px}blockquote{margin:0;font-size:20px;line-height:1.45}cite{display:block;font-style:normal;font-size:15px;color:var(--soft);margin-top:8px}"
             + ".warn{background:var(--warnbg);color:var(--warn);border-radius:16px;padding:14px 16px}.warn h2{font-size:18px;margin-bottom:4px}.foot{font-size:15px}.foot ol{margin:0;padding-left:26px}.foot li{margin-bottom:8px}footer{color:var(--soft);font-size:14px;margin-top:30px}"
-            + "@media print{section,.card,li{break-inside:avoid}body{padding:0}}";
+            + ".chapter{margin-top:56px;padding-top:26px;border-top:2px solid var(--track)}.chapter h2{margin:26px 0 8px}.chapter h3{margin:18px 0 6px}.toc ol{margin:0;padding-left:30px}.toc li{padding:5px 0}ul.md,ol.md{margin:0 0 12px;padding-left:24px}ul.md li,ol.md li{margin-bottom:7px}"
+            + "@media print{body{font-size:12pt}.chapter{break-before:page;border:0}h2,h3{break-after:avoid}section,.card,li{break-inside:avoid}body{padding:0}}";
 }

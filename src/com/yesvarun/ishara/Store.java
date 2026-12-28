@@ -27,8 +27,9 @@ final class Store {
 
     Store(Context c) { p = c.getApplicationContext().getSharedPreferences("ishara", Context.MODE_PRIVATE); }
 
-    String apiKey() {
-        String v = p.getString("key", null);
+    String apiKey() { return unlock("key"); }
+    private String unlock(String name) {
+        String v = p.getString(name, null);
         if (v == null) return "";
         try {
             byte[] all = Base64.decode(v, Base64.NO_WRAP);
@@ -40,7 +41,12 @@ final class Store {
         }
     }
 
-    boolean saveApiKey(String key) {
+    boolean saveApiKey(String key) { return lock("key", key); }
+    /** The free key for Qwen at Groq, kept in the same way. */
+    String qwenKey() { return unlock("qwen_key"); }
+    boolean qwenKey(String key) { if (key.isEmpty()) { p.edit().remove("qwen_key").apply(); return true; } return lock("qwen_key", key); }
+
+    private boolean lock(String name, String key) {
         try {
             Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
             c.init(Cipher.ENCRYPT_MODE, secret());
@@ -48,7 +54,7 @@ final class Store {
             byte[] all = new byte[12 + ct.length];
             System.arraycopy(iv, 0, all, 0, 12);
             System.arraycopy(ct, 0, all, 12, ct.length);
-            p.edit().putString("key", Base64.encodeToString(all, Base64.NO_WRAP)).apply();
+            p.edit().putString(name, Base64.encodeToString(all, Base64.NO_WRAP)).apply();
             return true;
         } catch (Exception e) {
             return false;
@@ -133,7 +139,9 @@ final class Store {
     int sound() { return p.getInt("sound", 0); }
     void sound(int i) { p.edit().putInt("sound", i).apply(); }
     boolean deepWork() { return p.getBoolean("deep_work", true); }
-    void deepWork(boolean b) { p.edit().putBoolean("deep_work", b).apply(); }
+    /** 0 quick, 1 deep, 2 a whole book. */
+    int depth() { return p.getInt("depth", deepWork() ? 1 : 0); }
+    void depth(int i) { p.edit().putInt("depth", i).apply(); }
 
     /** Sites where the owner signed in himself. Only their names are kept here. */
     Set<String> signedIn() { return new java.util.TreeSet<>(p.getStringSet("signed_in", new HashSet<>())); }
