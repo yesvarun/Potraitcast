@@ -252,7 +252,7 @@ adb shell am start -W -n $P/.TeamActivity --ez form true --ez next true >/dev/nu
 saw "LASTSTEP known" 0 200; log | grep "LASTSTEP" | tail -1 | cut -c1-200; sleep 1; adb shell am start -W -n $P/.TeamActivity --ez list true >/dev/null; sleep 2; shot 50-list; adb shell input tap 400 900; sleep 3; shot 51-last
 ok "the chosen things are brought to the last step, with all that is known" 'log | grep -q "LASTSTEP known=True picked=True source=True"'
 # a whole book: planned, researched, written by Gemini and Qwen, checked by somebody else, and finished later when a chapter failed
-adb shell am start -W -n $P/.TeamActivity --es qwen gsk_test --es order "BOOKTEAM_write_a_200_page_guide" >/dev/null; saw "^book 3 chapters" 0 700; log | grep "^book \|is ready:" | cut -c1-200; grep "^BOOK\|^QWEN" results.txt | sort | uniq -c
+adb shell am start -W -n $P/.TeamActivity --es qwen gsk_test --es order "BOOKTEAM_200-page_guide" >/dev/null; saw "^book 3 chapters" 0 700; log | grep "^book \|is ready:" | cut -c1-200; grep "^BOOK\|^QWEN" results.txt | sort | uniq -c
 ok "a book is planned, researched and written, chapter by chapter" 'log | grep -q "^book 3 chapters.* of 4" && grep -q "^BOOK writes notes=True many=True" results.txt'
 ok "Qwen writes a part with its own key" 'grep -q "^QWEN qwen/qwen3.8-27b key=True effort=none" results.txt'
 sleep 2; adb shell am start -W -n $P/.TeamActivity --ez list true >/dev/null; sleep 2; shot 60-booklist; curl -s http://127.0.0.1:8081/unfail; adb shell am start -W -n $P/.TeamActivity --ez goon true >/dev/null

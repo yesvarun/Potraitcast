@@ -1,7 +1,7 @@
 name: Ishara APK
 on:
   push:
-    branches: [ishara, ishara-book]
+    branches: [ishara]
 permissions:
   contents: write
 jobs:
