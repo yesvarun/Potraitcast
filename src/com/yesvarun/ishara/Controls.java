@@ -56,7 +56,9 @@ final class Controls {
             case "talk_on_earphones": store.split(on); s.soundChanged(); return on ? "With earphones and a TV connected, talking is in the earphones and songs on the TV. " + Route.describe(s, store) : "Turned off.";
             case "bluetooth_settings": s.startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return "Opened Bluetooth settings. " + Route.HOW;
             case "live_video": store.video(on); return "Screen video is " + word(on) + ".";
-            case "think_deeper": store.deep(on); return "Think deeper is " + word(on) + ", from the next conversation.";
+            case "think_deeper":
+                if (on && !store.paid()) return "Not turned on. Gemini only does this properly on a key with billing. On a free key it makes Ishara stop working. If their key has billing, they can switch on “My key has billing” in the app first.";
+                store.deep(on); return "Think deeper is " + word(on) + ", from the next conversation.";
             case "blue_button": store.bubble(on); s.bubbleSetting(); return on ? "The blue button stays on the screen." : "The blue button hides when you are not listening. The Quick Settings tile still works.";
             case "words_on_screen": { int n = !on ? 0 : v.matches(".*(large|big|tv).*") ? 2 : 1; store.captionSize(n); return "Words are " + new String[]{"hidden", "small", "large"}[n] + "."; }
             case "lower_music": store.quietOthers(on); s.soundChanged(); return "Lowering music while listening is " + word(on) + ".";
@@ -98,7 +100,7 @@ final class Controls {
 
     String status() {
         return "Ishara " + BuildConfig.VERSION_NAME + " build " + BuildConfig.VERSION_CODE + ". Answers in " + IsharaService.TONGUES[store.language()]
-                + ". Hello Ishara: " + word(s.wakes()) + ". Screen video: " + word(store.video()) + ". Think deeper: " + word(store.deep())
+                + ". Hello Ishara: " + word(s.wakes()) + ". Screen video: " + word(store.video()) + ". Think deeper: " + word(store.deep() && store.paid())
                 + ". Blue button: " + word(store.bubble()) + ". Lower music while listening: " + word(store.quietOthers())
                 + ". Ask before sending: " + word(store.askMore()) + ". Learning: " + word(hands.memory.on())
                 + ". Taught jobs: " + (hands.lessons.jobs().isEmpty() ? "none" : String.join(", ", hands.lessons.jobs())) + ". " + Route.describe(s, store);

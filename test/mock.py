@@ -80,6 +80,11 @@ class Talk:
             a, s = await self.call('remember', fact='Favourite singer is Satinder Sartaaj'); b, s = await self.call('remember', fact='ATM pin is 4821')
             c, s = await self.call('remember', fact='Likes news in the morning'); d, s = await self.call('forget', what='news in the morning')
             return a == 'Remembered.' and b.startswith('Not kept') and d.startswith('Forgot')
+        if t == 'stuck':         # what Gemini 4 Live does on a free key while thinking: it apologises in circles and never acts
+            await self.send({'serverContent': {'inputTranscription': {'text': 'ਬਲਿੰਕਿਟ ਤੇ ਆਟਾ ਲੱਭ'}}})
+            for i in range(3):
+                await self.send({'serverContent': {'interactionStatus': 'IN_PROGRESS'}}); await self.say('सिस्टम में गड़बड़ हो गई, फिर से कोशिश करती हूँ।'); await asyncio.sleep(1)
+            return True
         if t == 'shop':          # the search box is only a picture, and the real one refuses text from outside
             await self.call('open_app', name='Ishara Test Shop'); r, s = await self.call('type_text', target='search', text='atta 5 kg', submit=True); return True if 'Results for atta 5 kg' in s else r
         if t == 'shopblind':     # a box that does not say it is one
@@ -98,7 +103,7 @@ class Talk:
         if t == 'controls':
             bad = []
             for d, v, want in (('status', '', 'Ishara 4.'), ('commands', '', 'Hello Ishara'), ('sound_check', '', 'Songs and videos'), ('voice_from', 'my airpods', 'the earphones'), ('voice_from', 'auto', 'same place'), ('microphone', 'phone', 'phone'),
-                    ('talk_on_earphones', 'off', 'Turned off'), ('talk_on_earphones', 'on', 'TV'), ('words_on_screen', 'large', 'large'), ('words_on_screen', 'small', 'small'), ('blue_button', 'off', 'hides'), ('blue_button', 'on', 'stays'), ('think_deeper', 'on', 'on'), ('think_deeper', 'off', 'off'),
+                    ('talk_on_earphones', 'off', 'Turned off'), ('talk_on_earphones', 'on', 'TV'), ('words_on_screen', 'large', 'large'), ('words_on_screen', 'small', 'small'), ('blue_button', 'off', 'hides'), ('blue_button', 'on', 'stays'), ('think_deeper', 'on', 'Not turned on'), ('think_deeper', 'off', 'off'),
                     ('ask_before_sending', 'on', 'waits'), ('make_app_private', 'Ishara Test Player', 'private now'), ('allow_app', 'Ishara Test Player', 'tap Yes or No')):
                 r, s = await self.call('ishara', do=d, value=v)
                 if want not in r: bad.append(d + ': ' + r)
@@ -122,9 +127,9 @@ async def serve(ws, *a):
     S['conn'] += 1; me = S['conn']
     headers = ws.request.headers if hasattr(ws, 'request') else ws.request_headers
     setup = json.loads(await ws.recv())['setup']
-    log('SETUP %d key=%s search=%s handle=%s model=%s tools=%d behavior=%s system=%d' % (me, headers.get('x-goog-api-key'),
+    log('SETUP %d key=%s search=%s handle=%s model=%s tools=%d behavior=%s system=%d thinking=%s' % (me, headers.get('x-goog-api-key'),
         any('googleSearch' in t for t in setup['tools']), setup['sessionResumption'].get('handle'), setup['model'],
-        len(setup['tools'][0]['functionDeclarations']), setup['tools'][0]['functionDeclarations'][0]['behavior'], len(setup['systemInstruction']['parts'][0]['text'])))
+        len(setup['tools'][0]['functionDeclarations']), setup['tools'][0]['functionDeclarations'][0]['behavior'], len(setup['systemInstruction']['parts'][0]['text']), 'thinkingConfig' in setup['generationConfig']))
     open('system.txt', 'w').write(setup['systemInstruction']['parts'][0]['text'])
     QUOTA = 'You exceeded your current quota, please check your plan and billing details.'
     if me == 1: await ws.close(1007, 'Invalid JSON payload received. Unknown name'); return      # an account without the extras

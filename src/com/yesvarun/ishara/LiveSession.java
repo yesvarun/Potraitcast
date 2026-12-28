@@ -41,6 +41,8 @@ final class LiveSession {
         /** Google asked for a pause. The conversation goes on by itself after this many seconds. */
         void pausing(int seconds);
         void ended(String why);
+        /** Something worth keeping for "Last steps". */
+        void note(String what);
     }
 
     static final class Call {
@@ -68,7 +70,10 @@ final class LiveSession {
     private boolean ready, everReady, closed, moving;
     private int tries, plain, full;         // full: how often Google said the limit is reached
     private String handle, model;
-    private boolean search, answered, trouble;
+    private boolean search, answered, trouble, noThinking;
+    private int stuck;                                          // spoken turns in a row that promised something without doing it
+    private boolean working, askedDone;
+    private final StringBuilder asked = new StringBuilder();    // the owner's last words, in case they must be sent again
     private final ArrayDeque<long[]> spent = new ArrayDeque<>();       // {time, tokens} of the last minute
 
     LiveSession(Store s, String systemText, Listener l) {
@@ -99,7 +104,8 @@ final class LiveSession {
 
     private synchronized String setup() {
         try {
-            boolean deep = agreedDeep = store.deep();
+            // On free keys Gemini 4 Live cannot call functions while thinking: it only says, again and again, that it had a problem.
+            boolean deep = agreedDeep = store.deep() && store.paid() && !noThinking;
             JSONArray tools = new JSONArray(Prompt.TOOLS);
             for (int i = 0; i < tools.length(); i++) tools.getJSONObject(i).put("behavior", "NON_BLOCKING");   // it can hear and talk while it works
             JSONObject gen = new JSONObject().put("responseModalities", new JSONArray().put("AUDIO"));
@@ -113,7 +119,7 @@ final class LiveSession {
             JSONObject squeeze = new JSONObject().put("slidingWindow", new JSONObject());
             if (plain == 0) {
                 // Every turn sends the whole memory again. A small one keeps a free key inside its 65,000 tokens a minute.
-                squeeze.put("triggerTokens", store.paid() ? 40000 : 14000).getJSONObject("slidingWindow").put("targetTokens", store.paid() ? 16000 : 6000);
+                squeeze.put("triggerTokens", store.paid() ? 40000 : 18000).getJSONObject("slidingWindow").put("targetTokens", store.paid() ? 16000 : 10000);
                 if (!store.paid()) gen.put("mediaResolution", "MEDIA_RESOLUTION_LOW");
                 s.put("realtimeInputConfig", new JSONObject().put("automaticActivityDetection",
                         new JSONObject().put("prefixPaddingMs", 160).put("silenceDurationMs", 420)));
@@ -139,6 +145,7 @@ final class LiveSession {
             if (c != null) { synchronized (this) { answered = true; full = 0; if (trouble) { trouble = false; store.clearProblem(); } } content(c); }
             JSONObject t = m.optJSONObject("toolCall");
             JSONArray calls = t == null ? null : t.optJSONArray("functionCalls");
+            if (calls != null) synchronized (this) { stuck = 0; }
             for (int i = 0; calls != null && i < calls.length(); i++) {
                 JSONObject f = calls.getJSONObject(i);
                 JSONObject a = f.optJSONObject("args");
@@ -169,9 +176,37 @@ final class LiveSession {
             if (d != null && d.optString("mimeType").startsWith("audio")) out.audio(Base64.decode(d.optString("data"), Base64.DEFAULT));
         }
         JSONObject h = c.optJSONObject("inputTranscription"), s = c.optJSONObject("outputTranscription");
+        synchronized (this) {
+            String state = c.optString("interactionStatus");
+            if (state.equals("IN_PROGRESS")) working = true;
+            if (state.equals("IDLE")) { working = false; stuck = 0; askedDone = true; }
+            if (h != null && !h.optString("text").isEmpty()) { if (askedDone || stuck > 0) asked.setLength(0); asked.append(h.optString("text")); stuck = 0; askedDone = false; }
+        }
         if (h != null && !h.optString("text").isEmpty()) out.heard(h.optString("text"));
         if (s != null && !s.optString("text").isEmpty()) out.spoken(s.optString("text"));
+        if (c.optBoolean("turnComplete")) unstick();
         if (c.optBoolean("turnComplete")) { out.turnDone(); int me; synchronized (this) { me = line; } moveIfQuiet(me); }
+    }
+
+    /** While thinking it can go round in circles, promising and never acting. Then go on without thinking, with the same request. */
+    private void unstick() {
+        String again;
+        WebSocket old;
+        synchronized (this) {
+            if (!working) { askedDone = true; return; }
+            if (!agreedDeep || ++stuck < 3 || closed) return;
+            noThinking = true;
+            working = false;
+            stuck = 0;
+            again = asked.toString().trim();
+            asked.setLength(0);
+            Log.i("Ishara", "stuck while thinking, going on without");
+            old = ws;
+            connect();
+        }
+        old.close(1000, null);
+        out.note("thinking got stuck, went on without it");
+        if (!again.isEmpty()) sendText("[Phone] The line was renewed. The owner's last request was: “" + again + "”. Do it now.");
     }
 
     private void opened() {
@@ -211,6 +246,7 @@ final class LiveSession {
         synchronized (this) {
             if (closed || me != line) return;
             Log.w("Ishara", "line lost " + code + " " + Screen.cut(why, 200));
+            out.note("line lost " + code + " " + Screen.cut(Gemini.words(why), 160));
             boolean was = ready;
             ready = false;
             String l = why.toLowerCase();
@@ -269,6 +305,7 @@ final class LiveSession {
     }
 
     synchronized String model() { return model; }
+    boolean thinks() { return agreedDeep; }
     synchronized boolean isReady() { return ready && !closed; }
 
     // ---- sending ---------------------------------------------------------------------------

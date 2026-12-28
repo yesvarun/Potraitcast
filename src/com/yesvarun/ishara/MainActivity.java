@@ -74,6 +74,7 @@ public final class MainActivity extends Activity {
         if (!BuildConfig.DEBUG || i == null) return;
         if (i.hasExtra("url")) store.debugUrl(i.getStringExtra("url"));
         if (i.hasExtra("key")) store.saveApiKey(i.getStringExtra("key"));
+        if (i.hasExtra("deep")) store.deep(i.getBooleanExtra("deep", false));
         if (i.hasExtra("paid")) store.paid(i.getBooleanExtra("paid", false));
         if (i.hasExtra("ask_more")) store.askMore(i.getBooleanExtra("ask_more", false));
         if (i.hasExtra("lang")) store.language(i.getIntExtra("lang", 0));
@@ -299,7 +300,10 @@ public final class MainActivity extends Activity {
         note(c, "Paying and buying always need your Yes.");
         toggle(c, "Live screen video", store.video(), store::video);
         note(c, "Off uses less data. Ishara then reads the text on screen instead.");
-        toggle(c, "Think deeper", store.deep(), store::deep);
+        toggle(c, "Think deeper", store.deep() && store.paid(), on -> {
+            if (on && !store.paid()) { toast("Only works on a key with billing. Turn on “My key has billing” first."); build(); }
+            else store.deep(on);
+        });
         note(c, "Better at long jobs, a little slower to act.");
         toggle(c, "Floating button", store.bubble(), on -> { store.bubble(on); if (isOn()) IsharaService.live.bubbleSetting(); });
         note(c, "When off, use the Ishara tile in Quick Settings. It still shows while listening.");

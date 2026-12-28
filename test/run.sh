@@ -102,7 +102,17 @@ adb shell input tap $(at BUBBLE); sleep 1
 start() { n=$(log | grep -c "^ready ms="); adb shell input tap $(at BUBBLE); }
 adb shell am start -W -n $P/.MainActivity --ez paid true >/dev/null; sleep 1; adb shell input keyevent HOME; sleep 1
 start; ok "free key wrongly marked as paid still connects" 'saw "^ready ms=" $n && grep "^SETUP" results.txt | tail -2 | head -1 | grep -q "search=True" && grep "^SETUP" results.txt | tail -1 | grep -q "search=False"'
-adb shell am start -W -n $P/.MainActivity --ez paid false >/dev/null; sleep 1
+# Thinking: on a free key it makes Gemini apologise in circles instead of acting
+last() { grep "^SETUP" results.txt | tail -1; }
+adb shell input tap $(at BUBBLE); sleep 1; adb shell am start -W -n $P/.MainActivity --ez deep true >/dev/null; sleep 1; adb shell input keyevent HOME; start; saw "^ready ms=" $n; sleep 1
+ok "a paid key may think" 'last | grep -q "thinking=True"'
+n=$(log | grep -c "again=true"); task stuck; ok "going in circles: carries on without thinking" 'saw "again=true" $n 30 && last | grep -q "thinking=False"'
+ok "and repeats the request" 'has "TEXT .Phone. The line was renewed.*ਬਲਿੰਕਿਟ ਤੇ ਆਟਾ ਲੱਭ" 0'
+ok "then acts again" 'task alarm'
+adb shell input keyevent HOME; adb shell input tap $(at BUBBLE); sleep 2; adb shell am start -W -n $P/.MainActivity --ez paid false >/dev/null; sleep 1; adb shell input keyevent HOME; start; saw "^ready ms=" $n; sleep 1
+ok "a free key never thinks, even if it was switched on" 'last | grep -q "thinking=False" && task next'
+adb shell "run-as $P cat shared_prefs/ishara_journal.xml" | tail -30; ok "last steps tell what happened" 'adb shell "run-as $P cat shared_prefs/ishara_journal.xml" | grep -q "गड़बड़"'
+adb shell am start -W -n $P/.MainActivity --ez deep false >/dev/null; sleep 1
 task alarm; adb shell input keyevent HOME; n=$(log | grep -c "again=true"); task quota; sleep 4; shot 10-wait; ok "full minute: waits, does not stop" '! saw "again=true" $n 20 && ! log | tail -3 | grep -q "talk over"'
 ok "and carries on by itself" 'saw "again=true" $n 90 && grep "^SETUP" results.txt | tail -1 | grep -q "handle=h"'
 ok "works after the wait" 'task next'

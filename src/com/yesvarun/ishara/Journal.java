@@ -29,6 +29,13 @@ final class Journal {
         while (lines.size() > KEEP) lines.poll();
     }
 
+    /** Anything that is not a step, such as a lost line. Kept at once, because the app may not end normally. */
+    synchronized void note(String what) {
+        lines.add(new SimpleDateFormat("d MMM HH:mm:ss", Locale.ENGLISH).format(new Date()) + "  * " + Screen.cut(what.replace('\n', ' '), 220));
+        while (lines.size() > KEEP) lines.poll();
+        save();
+    }
+
     synchronized void save() { p.edit().putString("steps", String.join("\n", lines)).apply(); }
     static String read(Context c) { return c.getSharedPreferences("ishara_journal", Context.MODE_PRIVATE).getString("steps", ""); }
 }

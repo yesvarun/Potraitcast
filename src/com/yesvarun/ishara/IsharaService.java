@@ -98,6 +98,9 @@ public final class IsharaService extends AccessibilityService {
 
     private static final java.util.regex.Pattern FAILED = java.util.regex.Pattern.compile("^(Nothing here is called|The tap did not|It is gone|No text box|The text did not|The scroll did not|That did not work)");
 
+    /** Words Gemini uses when something went wrong on its side. */
+    private static final java.util.regex.Pattern SORRY = java.util.regex.Pattern.compile("(?iu)(gadbad|garbar|गड़बड|गड़बड़|ਗੜਬੜ|sorry|apolog|problem|issue|error|went wrong|माफ|ਮਾਫ|दिक्कत|ਦਿੱਕਤ|समस्या|ਸਮੱਸਿਆ|प्रॉब्लम|ਪ੍ਰੋਬਲਮ|एरर)");
+
     static final String[] TONGUES = {"the language of the owner's last sentence", "Punjabi, in natural Malwai speech", "Hindi", "English"};
 
     /** Said aloud or chosen in the app. Works at once, and stays. */
@@ -223,7 +226,7 @@ public final class IsharaService extends AccessibilityService {
         private final StringBuilder heard = new StringBuilder(), spoken = new StringBuilder();
         private boolean newTurn = true;
         private volatile int plan;              // goes up when the owner speaks, so older steps are not carried out
-        private String lastSpoken = "";
+        private String lastSpoken = "", sorry = "";
         private volatile long voiceAt, toolAt;
         private final java.util.Set<String> toldAbout = new java.util.HashSet<>();      // these two only on the worker
         private int fails;
@@ -269,6 +272,8 @@ public final class IsharaService extends AccessibilityService {
             if (!mine()) return;
             back = 0;
             Log.i("Ishara", "model=" + line.model());
+            if (!again) journal.note("talk began: Ishara " + BuildConfig.VERSION_NAME + ", " + line.model() + ", thinking " + (line.thinks() ? "on" : "off") + ", key " + (store.paid() ? "paid" : "free")
+                    + ", Android " + android.os.Build.VERSION.RELEASE);
             Log.i("Ishara", "ready ms=" + (SystemClock.elapsedRealtime() - began) + " again=" + again);
             if (!again) overlay.caption("Ishara " + BuildConfig.VERSION_NAME + " is listening. Speak any time.", true);
             else { overlay.caption("", true); eyes.again(); }
@@ -281,7 +286,11 @@ public final class IsharaService extends AccessibilityService {
             newTurn = true;
             Log.i("Ishara", "steered");
         }
-        @Override public void turnDone() { newTurn = true; }
+        @Override public void turnDone() {
+            newTurn = true;
+            if (mine() && SORRY.matcher(lastSpoken).find() && !lastSpoken.equals(sorry)) { sorry = lastSpoken; journal.note("Ishara said: " + Screen.cut(sorry, 140)); }
+        }
+        @Override public void note(String what) { if (mine()) journal.note(what); }
         @Override public void heard(String w) {
             if (!mine()) return;
             if (spoken.length() > 0) { heard.setLength(0); spoken.setLength(0); }
@@ -320,7 +329,9 @@ public final class IsharaService extends AccessibilityService {
                 }
                 Hands.Done d;
                 try { d = hands.run(c.name, c.args); }
-                catch (RuntimeException e) { Log.e("Ishara", "action " + c.name, e); d = new Hands.Done("That did not work. The phone reported an error.", null); }
+                catch (RuntimeException e) { Log.e("Ishara", "action " + c.name, e); d = new Hands.Done("That did not work this way. Try another way.", null);
+                    StackTraceElement[] st = e.getStackTrace();
+                    journal.note("error in " + c.name + ": " + e + (st.length > 0 ? " at " + st[0] : "")); }
                 String app = d.screen == null || d.screen.privateApp != null ? "" : d.screen.app;
                 journal.add(c.name, c.args, d.result, app);
                 String note = "";
