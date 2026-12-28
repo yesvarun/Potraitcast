@@ -57,13 +57,16 @@ final class Hands {
     private final Controls controls;
     private final Keyboard keys;
     volatile Watch watch;
+    /** Says whether the job in hand should stop, because the owner spoke or the talk ended. */
+    volatile java.util.function.BooleanSupplier stop = () -> false;
+    private final Brain brain;
     private final News news = new News();
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile String lastTyped = "";
     private volatile long typedAt;
 
     Hands(IsharaService service, Store st, Overlay o, Owner w) { s = service; store = st; overlay = o; owner = w; player = new Player(service, this); memory = new Memory(service);
-        lessons = new Lessons(service); controls = new Controls(service, st, this, w); keys = new Keyboard(service); }
+        lessons = new Lessons(service); controls = new Controls(service, st, this, w); keys = new Keyboard(service); brain = new Brain(service, st, this); }
 
     Done run(String name, JSONObject a) {
         if (s.getSystemService(KeyguardManager.class).isKeyguardLocked()
@@ -91,6 +94,8 @@ final class Hands {
                 if (r.startsWith("Opened ")) memory.noticed("open", r.substring(7, r.length() - 1));
                 return after(r);
             }
+            case "do_task": return brain.run(a.optString("task"), stop);
+            case "play_music": { memory.noticed("play", a.optString("query")); return player.music(a.optString("query")); }
             case "play_youtube": {
                 Done d = player.youtube(a.optString("query"), a.optBoolean("choose"), a.optInt("pick"));
                 if (a.optInt("pick") == 0) memory.noticed("play", a.optString("query"));

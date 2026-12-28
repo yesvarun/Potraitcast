@@ -73,7 +73,7 @@ final class Eyes {
                 || s.getSystemService(KeyguardManager.class).isKeyguardLocked()) return;
         Rect d = s.hands().display();
         if (Screen.look(s, store, d).privateApp != null) { cover(d); return; }
-        Bitmap full = capture();
+        Bitmap full = capture(s);
         if (full == null) return;
         int[] print = fingerprint(full);
         long now = SystemClock.elapsedRealtime();
@@ -82,14 +82,7 @@ final class Eyes {
         if (sc.privateApp != null) { cover(d); return; }
         float k = Math.min(1f, (float) SIDE / Math.max(full.getWidth(), full.getHeight()));
         Bitmap small = Bitmap.createScaledBitmap(full, Math.round(full.getWidth() * k), Math.round(full.getHeight() * k), true);
-        if (!small.isMutable()) small = small.copy(Bitmap.Config.ARGB_8888, true);
-        if (!sc.secrets.isEmpty()) {
-            Canvas c = new Canvas(small);
-            Paint p = new Paint();
-            p.setColor(Color.BLACK);
-            float kx = (float) small.getWidth() / d.width(), ky = (float) small.getHeight() / d.height();
-            for (Rect r : sc.secrets) c.drawRect(r.left * kx, r.top * ky, r.right * kx, r.bottom * ky, p);
-        }
+        small = paint(small, sc, d);
         if (send(small, print)) hidden = false;
     }
 
@@ -116,7 +109,33 @@ final class Eyes {
         hidden = send(b, null);
     }
 
-    private Bitmap capture() {
+    /** One sharp picture for the planner, with private fields painted over. Null when something private is in front. */
+    static byte[] shot(IsharaService s, Store store) {
+        Rect d = s.hands().display();
+        if (Screen.look(s, store, d).privateApp != null) return null;
+        Bitmap full = capture(s);
+        if (full == null) { SystemClock.sleep(450); full = capture(s); }              // Android allows only a few a second
+        Screen sc = Screen.read(s, store, d);
+        if (full == null || sc.privateApp != null) return null;
+        float k = Math.min(1f, 1280f / Math.max(full.getWidth(), full.getHeight()));
+        Bitmap b = paint(Bitmap.createScaledBitmap(full, Math.round(full.getWidth() * k), Math.round(full.getHeight() * k), true), sc, d);
+        ByteArrayOutputStream o = new ByteArrayOutputStream(160000);
+        b.compress(Bitmap.CompressFormat.JPEG, 75, o);
+        return o.toByteArray();
+    }
+
+    private static Bitmap paint(Bitmap small, Screen sc, Rect d) {
+        if (!small.isMutable()) small = small.copy(Bitmap.Config.ARGB_8888, true);
+        if (sc.secrets.isEmpty()) return small;
+        Canvas c = new Canvas(small);
+        Paint p = new Paint();
+        p.setColor(Color.BLACK);
+        float kx = (float) small.getWidth() / d.width(), ky = (float) small.getHeight() / d.height();
+        for (Rect r : sc.secrets) c.drawRect(r.left * kx, r.top * ky, r.right * kx, r.bottom * ky, p);
+        return small;
+    }
+
+    private static Bitmap capture(IsharaService s) {
         CountDownLatch done = new CountDownLatch(1);
         AtomicReference<Bitmap> got = new AtomicReference<>();
         s.takeScreenshot(Display.DEFAULT_DISPLAY, Runnable::run, new AccessibilityService.TakeScreenshotCallback() {

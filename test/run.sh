@@ -10,11 +10,11 @@ at() { adb logcat -d -v raw -s IsharaAt:I | grep "^$1 " | tail -1 | cut -d' ' -f
 has() { for i in $(seq 1 ${3:-20}); do [ "$(grep -c "$1" results.txt)" -gt "$2" ] && return 0; sleep 0.5; done; return 1; }
 saw() { for i in $(seq 1 ${3:-20}); do [ "$(log | grep -c "$1")" -gt "$2" ] && return 0; sleep 0.5; done; return 1; }
 # type a task to Ishara and check what the script on the other side concluded
-task() { local n=$(grep -c "^RESULT $1 " results.txt); adb shell am start -W -n $P/.MainActivity --es cmd "'$1${3:+ $3}'" $2 >/dev/null 2>&1; has "^RESULT $1 " $n 50; [ "$(grep "^RESULT $1 " results.txt | tail -1)" = "RESULT $1 True" ]; }
+task() { local n=$(grep -c "^RESULT $1 " results.txt); adb shell am start -W -n $P/.MainActivity --es cmd "'$1${3:+ $3}'" $2 >/dev/null 2>&1; has "^RESULT $1 " $n 160; [ "$(grep "^RESULT $1 " results.txt | tail -1)" = "RESULT $1 True" ]; }
 
 pip install -q websockets pillow gtts 2>&1 | tail -1
 python3 test/mock.py > mock.txt 2>&1 &
-adb reverse tcp:8080 tcp:8080
+adb reverse tcp:8080 tcp:8080; adb reverse tcp:8081 tcp:8081
 adb shell settings put system screen_off_timeout 1800000
 adb logcat -G 16M; adb logcat -c
 adb install -g debug.apk
@@ -123,8 +123,8 @@ adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 2; shot 12-reason; r
 
 # Typing where apps make it hard, learning, and Ishara's own switches
 adb shell input keyevent HOME; sleep 1; n=$(log | grep -c "^ready ms="); adb shell input tap $(at BUBBLE); saw "^ready ms=" $n 40; sleep 1
-adb shell am start -W -n $P/.MainActivity --ez fakeecho true >/dev/null; adb shell input keyevent HOME; sleep 1
-ok "on a speaker none of its own voice goes out, then it listens again" 'task selfecho'; grep "^ECHO" results.txt | tail -1
+task pausevideo; adb shell am start -W -n $P/.MainActivity --ez fakeecho true >/dev/null; adb shell input keyevent HOME; sleep 1
+ok "on a speaker none of its own voice goes out, then it listens again" 'task selfecho'; grep "^ECHO" results.txt | tail -1; log | grep "^microphone" | tail -4
 adb shell am start -W -n $P/.MainActivity --ez fakeecho false >/dev/null; adb shell input keyevent HOME; sleep 1
 task longtalk; sleep 1; p=$(at BUBBLE); m=$(log | grep -c "^microphone open again"); adb shell input swipe $p $p 900; ok "holding the button hushes it, and it keeps listening" 'saw "^hushed by the owner" 0 5 && saw "^microphone open again" $m 10 && ! log | tail -4 | grep -q "talk over"'; sleep 1
 ok "does not answer its own echo, but does answer the owner" 'task echo'; adb shell input keyevent HOME; sleep 1
@@ -135,6 +135,16 @@ ok "learns about an app, but no secrets" 'task learn'
 task quiet; ok "stops listening when told" 'saw "talk over" 1 30'; sleep 3
 adb shell input keyevent HOME; n=$(log | grep -c "^ready ms="); adb shell input tap $(at BUBBLE); saw "^ready ms=" $n 40; sleep 1
 ok "uses it the next time, once" 'task learned'
+adb shell input keyevent HOME; sleep 1
+ok "does a whole job: opens the shop, searches, reports" 'task job'; shot 25-job
+ok "with a sharp picture, a plan first, and what it was taught" 'grep "^PLAN" results.txt | grep -q "gemini-3.8-flash plan" && grep "^PLAN" results.txt | grep -q "taught=True"'; grep "^PLAN" results.txt | head -8
+ok "a job never pays by itself" 'task jobpay'; sleep 1; adb shell input tap $(at NO); sleep 1
+ok "a job stops when the owner speaks" 'task jobstop'
+ok "without room for planning it goes on by itself" 'task jobfull'
+adb shell cmd notification allow_listener $P/$P.MediaAccess; sleep 2
+ok "controls the player directly and knows the title" 'task direct'; log | grep "^SEEKTO" | tail -2
+task music; log | grep "did play_music" | tail -1; adb shell input keyevent HOME; sleep 1
+adb shell cmd notification disallow_listener $P/$P.MediaAccess; sleep 1
 ok "watches instead of acting" 'task watch'; shot 21-watching
 adb shell am start -W -n $P/.TestActivity >/dev/null; sleep 2
 spot() { log | grep "^$1 " | tail -1 | cut -d" " -f2-; }

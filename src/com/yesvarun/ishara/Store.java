@@ -183,5 +183,7 @@ final class Store {
     String baseUrl() {
         return BuildConfig.DEBUG ? p.getString("url", Gemini.GOOGLE) : Gemini.GOOGLE;
     }
+    /** Where single questions go. The tests answer them on the next port. */
+    String askUrl() { return baseUrl().replace(":8080", ":8081"); }
     void debugUrl(String u) { if (BuildConfig.DEBUG) p.edit().putString("url", u).commit(); }
 }

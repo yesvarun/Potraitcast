@@ -126,6 +126,8 @@ final class Player {
             if (sc.text().contains("isn’t available") || sc.text().contains("isn't available") || sc.text().contains("Video unavailable"))
                 return new Hands.Done("YouTube says this video is not available. Try the next one.", sc);
             if (playing()) {
+                String real = Media.title(Media.now(s));                     // what is really playing, if Android tells
+                if (!real.isEmpty()) name = real;
                 state = (sc.text().contains("Sponsored ·") ? "An advertisement is playing first, then: " : "Playing now: ") + name;
                 return new Hands.Done(state, sc);
             }
@@ -137,6 +139,8 @@ final class Player {
     // ---- the player -------------------------------------------------------------------------
 
     Hands.Done video(String action, int seconds) {
+        Hands.Done direct = direct(action, seconds);
+        if (direct != null) return direct;
         Screen sc = hands.steady();
         boolean seen = sc.privateApp == null;
         switch (action) {
@@ -160,6 +164,65 @@ final class Player {
             case "like": return button(sc, LIKE, "Liked it.", "There is no like button on the screen. Leave full screen first.");
         }
         return new Hands.Done("There is no such action.", sc);
+    }
+
+    /** Straight to the player, as the lock screen does. Null when that is not possible here. */
+    private Hands.Done direct(String action, int seconds) {
+        android.media.session.MediaController m = Media.now(s);
+        if (m == null) return null;
+        android.media.session.MediaController.TransportControls t = m.getTransportControls();
+        long at = Media.at(m), all = Media.length(m);
+        long by = Math.max(5, seconds > 0 ? seconds : 10) * 1000L;
+        switch (action) {
+            case "play": case "pause": case "stop": {
+                boolean play = action.equals("play");
+                if (Media.isPlaying(m) == play) return new Hands.Done(play ? "It is already playing: " + Media.title(m) : "Nothing is playing now.", null);
+                if (play) t.play(); else t.pause();
+                for (int i = 0; i < 20 && Media.isPlaying(m) != play; i++) Hands.nap(100);
+                return Media.isPlaying(m) == play ? new Hands.Done(play ? "Playing. " + Media.title(m) : "Paused.", null) : null;
+            }
+            case "forward": case "back": case "seek_to": case "restart": {
+                if (!Media.can(m, android.media.session.PlaybackState.ACTION_SEEK_TO) || at < 0) return null;
+                long to = action.equals("restart") ? 0 : action.equals("seek_to") ? seconds * 1000L : action.equals("forward") ? at + by : at - by;
+                to = Math.max(0, all > 0 ? Math.min(all - 1500, to) : to);
+                t.seekTo(to);
+                for (int i = 0; i < 20 && Math.abs(Media.at(m) - to) > 2500; i++) Hands.nap(100);
+                if (Math.abs(Media.at(m) - to) > 4000) return null;
+                String now = Times.clock((int) (to / 1000)) + (all > 0 ? " of " + Times.clock((int) (all / 1000)) : "") + ".";
+                return new Hands.Done(action.equals("forward") || action.equals("back") ? "Jumped " + action + " " + by / 1000 + " seconds. Now at " + now : "Moved to " + now, null);
+            }
+            case "next": case "previous": {
+                boolean next = action.equals("next");
+                if (!Media.can(m, next ? android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT : android.media.session.PlaybackState.ACTION_SKIP_TO_PREVIOUS)) return null;
+                String was = Media.title(m);
+                if (next) t.skipToNext(); else t.skipToPrevious();
+                for (int i = 0; i < 40 && Media.title(Media.now(s)).equals(was); i++) Hands.nap(100);
+                String is = Media.title(Media.now(s));
+                return is.equals(was) ? null : new Hands.Done((next ? "Next: " : "Back to: ") + is, null);
+            }
+        }
+        return null;
+    }
+
+    /** Songs: asks YouTube Music to play it, without touching the screen. */
+    Hands.Done music(String q) {
+        if (q.trim().isEmpty()) return new Hands.Done("Say what to play.", null);
+        String was = Media.title(Media.now(s));
+        if (playing()) { key(KeyEvent.KEYCODE_MEDIA_PAUSE); waitPlaying(false, 800); }
+        try {
+            s.startActivity(new Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).setPackage("com.google.android.apps.youtube.music")
+                    .putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*").putExtra(SearchManager.QUERY, q).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (ActivityNotFoundException | SecurityException e) { return youtube(q, false, 0); }
+        long end = SystemClock.uptimeMillis() + 10000;
+        while (SystemClock.uptimeMillis() < end && !s.stopped()) {
+            if (playing()) {
+                String is = "";
+                for (int i = 0; i < 15; i++) { is = Media.title(Media.now(s)); if (!is.isEmpty() && !is.equals(was)) break; Hands.nap(200); }
+                return new Hands.Done("Playing now in YouTube Music: " + (is.isEmpty() ? q + " (the exact title is not known)" : is), null);
+            }
+            Hands.nap(200);
+        }
+        return new Hands.Done("YouTube Music opened but did not start it. Use play_youtube instead.", hands.read());
     }
 
     private void key(int k) {

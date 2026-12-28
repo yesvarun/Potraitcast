@@ -130,6 +130,11 @@ public final class IsharaService extends AccessibilityService {
         return true;
     }
 
+    /** One step of a job, for "Last steps". */
+    void step(String what, org.json.JSONObject a, String result, String app) { journal.add(what, a, result, app); }
+    boolean stopped() { return hands.stop.getAsBoolean(); }
+    void caption(String words) { overlay.caption(words, false); }
+
     boolean changedSince(long uptime) { return lastChange > uptime; }
 
     // ---- "Hello Ishara" ----------------------------------------------------------------------
@@ -368,6 +373,7 @@ public final class IsharaService extends AccessibilityService {
                     return;
                 }
                 Hands.Done d;
+                hands.stop = () -> then != plan || !mine() || c.cancelled;
                 try { d = hands.run(c.name, c.args); }
                 catch (RuntimeException e) { Log.e("Ishara", "action " + c.name, e); d = new Hands.Done("That did not work this way. Try another way.", null);
                     StackTraceElement[] st = e.getStackTrace();

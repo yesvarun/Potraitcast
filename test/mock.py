@@ -15,7 +15,7 @@ class Talk:
         self.n += 1; i = 'c%d-%d' % (S['conn'], self.n)
         f = asyncio.get_event_loop().create_future(); self.wait[i] = f
         t = time.time(); await self.send({'toolCall': {'functionCalls': [{'id': i, 'name': name, 'args': args}]}})
-        r = await asyncio.wait_for(f, 20)
+        r = await asyncio.wait_for(f, 90 if name in ('do_task', 'play_music') else 20)
         assert self.sched.pop(i, None) == 'WHEN_IDLE'
         log('CALL %s %s -> %d ms: %s' % (name, json.dumps(args, ensure_ascii=False), (time.time() - t) * 1000, r['result'].replace('\n', ' ')))
         open('screens.txt', 'a').write('--- %s\n%s\n' % (name, r.get('screen', '')))
@@ -94,7 +94,25 @@ class Talk:
         if t == 'selfecho':      # does any of its own voice reach Gemini?
             await self.say('Bol rahi hoon', 4); await asyncio.sleep(0.8); S['loud'] = 0; await asyncio.sleep(3.6); a = S['loud']; await asyncio.sleep(2.2); S['loud'] = 0; await asyncio.sleep(1); b = S['loud']
             log('ECHO during=%d after=%d' % (a, b)); return a < 5 and b > 60
+        if t == 'pausevideo':
+            await self.call('open_app', name='Ishara Test Player'); await asyncio.sleep(1); r, s = await self.call('video', action='pause'); return 'aused' in r or r
         if t == 'longtalk': await self.say('A long answer that the owner stops with the button.', 12); return True
+        if t == 'job':           # a whole job, handed to the planner
+            r, s = await self.call('do_task', task='In Ishara Test Shop search for atta 5 kg and tell what is found'); return True if r.startswith('Finished') and 'atta 5 kg' in r and 'Results for atta 5 kg' in s else r
+        if t == 'jobpay':
+            r, s = await self.call('do_task', task='PAYJOB press Pay on the test page'); return True if 'Nothing was tapped yet' in r else r
+        if t == 'jobstop':
+            j = asyncio.ensure_future(self.call('do_task', task='SLOWJOB scroll for ever')); await asyncio.sleep(6); await self.send({'serverContent': {'interrupted': True}})
+            r, s = await j; return True if r.startswith('Stopped, because the owner spoke') else r
+        if t == 'jobfull':
+            r, s = await self.call('do_task', task='FULLJOB nothing works'); return True if 'Do the rest yourself' in r else r
+        if t == 'direct':
+            await self.call('open_app', name='Ishara Test Player'); await asyncio.sleep(1); bad = []
+            for want, a in (('laying', dict(action='play')), ('Test Song', dict(action='play')), ('Moved to 5:00 of 10:00', dict(action='seek_to', seconds=300)), ('back 30 seconds. Now at 4:3', dict(action='back', seconds=30)), ('Paused', dict(action='pause'))):
+                r, s = await self.call('video', **a)
+                if want not in r: bad.append(r)
+            return ' / '.join(bad) or True
+        if t == 'music': r, s = await self.call('play_music', query='Satinder Sartaaj Udaarian'); return True
         if t == 'shop':          # the search box is only a picture, and the real one refuses text from outside
             await self.call('open_app', name='Ishara Test Shop'); r, s = await self.call('type_text', target='search', text='atta 5 kg', submit=True); return True if 'Results for atta 5 kg' in s else r
         if t == 'shopblind':     # a box that does not say it is one
@@ -122,7 +140,6 @@ class Talk:
         if t == 'quiet': r, s = await self.call('ishara', do='stop_listening'); await self.say('ਠੀਕ ਹੈ ਜੀ।', 1); return 'goodbye' in r
         if t == 'off': r, s = await self.call('ishara', do='switch_off'); await self.say('ਠੀਕ ਹੈ ਜੀ।', 1); return 'goodbye' in r
         if t == 'english': r, s = await self.call('set_language', language='english'); return 'English' in r
-        if t == 'longtalk': await self.say('A long answer, to test the voice.', 6); return True
         if t == 'goaway': await self.send({'goAway': {'timeLeft': '10s'}}); return True
         if t == 'drop': asyncio.get_event_loop().call_later(0.5, self.ws.transport.abort); return True
         return False
@@ -172,6 +189,29 @@ async def serve(ws, *a):
                 if not t.startswith('[Phone]'): asyncio.ensure_future(k.run(t))
     except websockets.ConnectionClosed: pass
     log('CLOSED %d' % me)
+
+# ---- the planner: answers single questions over plain HTTP, and only knows what the phone tells it
+import http.server, threading
+class Plan(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_POST(self):
+        b = json.loads(self.rfile.read(int(self.headers['Content-Length']))); model = self.path.split('/')[-1].split(':')[0]
+        p = b['contents'][0]['parts']; t = p[0]['text']; pic = next((x['inlineData']['data'] for x in p if 'inlineData' in x), '')
+        if pic: im = Image.open(io.BytesIO(base64.b64decode(pic))); open('plan.jpg', 'wb').write(base64.b64decode(pic))
+        screen = t.split('On the screen now:')[1]; planning = 'Make the plan' in t; job = t.split('\n')[0]
+        log('PLAN %s %s picture=%s taught=%s' % (model, 'plan' if planning else 'step', '%dx%d' % im.size if pic else None, 'Search is the bar' in t))
+        if 'FULLJOB' in job or (model == 'gemini-3.5-flash-lite' and 'atta' in job and 'type_text' in t.split('Done so far:')[1].split('On the screen')[0] and not planning): return self.out(429, {'error': {'code': 429, 'message': 'You exceeded your current quota', 'status': 'RESOURCE_EXHAUSTED'}})
+        if planning: return self.say({'plan': '1. Open the app. 2. Do it. 3. Read the result.'})
+        def go(*a, **k): return self.say(dict({'check': 'ok', 'say': 'Working on it', 'done': False, 'actions': list(a)}, **k))
+        if 'SLOWJOB' in job: time.sleep(1); return go({'name': 'scroll', 'direction': 'down'})
+        if 'PAYJOB' in job: return go({'name': 'tap', 'target': 'Pay ₹500'}) if 'Pay ₹500' in screen else go({'name': 'open_app', 'app': 'Ishara Test Page'})
+        if 'Results for atta 5 kg' in screen: return self.say({'check': 'found', 'done': True, 'answer': 'The shop shows results for atta 5 kg.', 'actions': []})
+        if 'Search "milk"' in screen: return go({'name': 'type_text', 'target': 'search', 'text': 'atta 5 kg', 'submit': True})
+        return go({'name': 'open_app', 'app': 'Ishara Test Shop'})
+    def say(self, o): self.out(200, {'candidates': [{'content': {'parts': [{'text': json.dumps(o)}]}}], 'usageMetadata': {'promptTokenCount': 1500, 'candidatesTokenCount': 60}})
+    def out(self, code, o):
+        d = json.dumps(o).encode(); self.send_response(code); self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', str(len(d))); self.end_headers(); self.wfile.write(d)
+threading.Thread(target=http.server.ThreadingHTTPServer(('127.0.0.1', 8081), Plan).serve_forever, daemon=True).start()
 
 async def main():
     async with websockets.serve(serve, '127.0.0.1', 8080, max_size=None): await asyncio.Future()

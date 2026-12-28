@@ -76,7 +76,9 @@ public final class PlayerActivity extends Activity {
         session.setCallback(new MediaSession.Callback() {
             @Override public void onPlay() { play(true); }
             @Override public void onPause() { play(false); }
+            @Override public void onSeekTo(long ms) { pos = (int) (ms / 1000); Log.i("IsharaTest", "SEEKTO " + pos); show(); state(); }
         });
+        session.setMetadata(new android.media.MediaMetadata.Builder().putString(android.media.MediaMetadata.METADATA_KEY_TITLE, "Test Song").putString(android.media.MediaMetadata.METADATA_KEY_ARTIST, "Test Singer").putLong(android.media.MediaMetadata.METADATA_KEY_DURATION, TOTAL * 1000L).build());
         session.setActive(true);
         play(true);
         h.postDelayed(new Runnable() { @Override public void run() { if (playing && pos < TOTAL) pos++; show(); h.postDelayed(this, 1000); } }, 1000);
@@ -108,9 +110,13 @@ public final class PlayerActivity extends Activity {
             t.play();
             new Thread(() -> { byte[] z = new byte[4800]; while (track == t) if (t.write(z, 0, z.length) < 0) break; t.release(); }).start();
         } else track = null;
-        session.setPlaybackState(new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE)
-                .setState(on ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, pos * 1000L, 1).build());
+        state();
         show();
+    }
+
+    private void state() {
+        session.setPlaybackState(new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_SEEK_TO)
+                .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, pos * 1000L, 1).build());
     }
 
     @Override protected void onDestroy() { track = null; playing = false; h.removeCallbacksAndMessages(null); session.release(); super.onDestroy(); }

@@ -301,6 +301,8 @@ public final class MainActivity extends Activity {
         row(c, "Private apps", "Never read or touched", v -> appsDialog());
         toggle(c, "Also ask before sending or deleting", store.askMore(), store::askMore);
         note(c, "Paying and buying always need your Yes.");
+        row(c, "Exact video and music control", Media.allowed(this) ? "On" : "Turn on", v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        note(c, "Lets Ishara pause, jump and skip straight in the player, and know what is really playing. Android calls this notification access. Ishara reads no notifications.");
         toggle(c, "Live screen video", store.video(), store::video);
         note(c, "Off uses less data. Ishara then reads the text on screen instead.");
         toggle(c, "Think deeper", store.deep() && store.paid(), on -> {
