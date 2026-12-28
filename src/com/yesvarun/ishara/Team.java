@@ -71,6 +71,7 @@ final class Team {
         /** What an earlier order already found out, when this one goes on from there. */
         String known = "", must = "";
         boolean asks;
+        volatile boolean planned;
         String whole() { return text + (answers.isEmpty() ? "" : "\n\nThe owner's answers to your questions. They count more than anything you would assume:\n" + answers) + (known.isEmpty() ? "" : "\n\nAlready found out before, for this same owner:\n" + known); }
         final java.util.concurrent.atomic.AtomicInteger pages = new java.util.concurrent.atomic.AtomicInteger();
         final List<Source> sources = new CopyOnWriteArrayList<>();
@@ -372,6 +373,7 @@ This order goes on from an earlier report. The owner now wants the things marked
             JSONArray a = q.optJSONArray("after");
             for (int k = 0; a != null && k < a.length(); k++) if (a.optInt(k) - 1 >= 0 && a.optInt(k) - 1 < i) h.after.add(a.optInt(k) - 1);      // only backwards, so nobody waits in a circle
         }
+        o.planned = true;
         if (o.stop) return;
         say(o, CHIEF, "You", r.optString("note"));
         for (Helper h : o.helpers) say(o, CHIEF, h.name, h.job);
@@ -888,7 +890,7 @@ How to work
             default: {
                 if (text.trim().isEmpty()) return "Say what the team should do.";
                 Order o = take(text);
-                for (int i = 0; i < 90 && o.helpers.isEmpty() && o.state == WORKING; i++) SystemClock.sleep(150);
+                for (int i = 0; i < 90 && !o.planned && o.state == WORKING; i++) SystemClock.sleep(150);
                 List<String> w = new ArrayList<>();
                 for (Helper h : o.helpers) w.add(h.title() + (h.app.isEmpty() ? "" : " in " + h.app));
                 if (o.state == ASKING) return "Aladin has questions first. They are on his page, and you get them too.";

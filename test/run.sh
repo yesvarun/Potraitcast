@@ -228,7 +228,7 @@ ok "a page that brings the browser down does not bring Ishara down" 'log | grep 
 adb shell settings put secure autofill_service $P/$P.FillService; sleep 1; D=$(adb shell wm density | grep -oE '[0-9]+' | tail -1)
 adb shell am start -W -n $P/.TeamActivity --ez sites true >/dev/null; sleep 2; shot 40-sites
 adb shell am start -W -n $P/.TeamActivity --es signin http://127.0.0.1:8081/member --ez look true >/dev/null; sleep 5; set -- $(at WEB); y() { echo $(($2 + $1 * D / 160)); }
-adb shell input tap 400 $(y 55 $2); sleep 4; shot 41-autofill; adb shell input tap 300 $(y 135 $2); sleep 2; shot 42-filled; adb shell input tap 400 $(y 275 $2); sleep 4; shot 43-signedin
+adb shell input tap 400 $(y 55 $2); sleep 4; shot 41-autofill; adb shell input tap 150 $(y 135 $2); sleep 2; shot 42-filled; adb shell input tap 400 $(y 275 $2); sleep 4; shot 43-signedin
 log | grep "FILL asked" | tail -2; grep "^LOGIN\|^MEMBER" results.txt | tail -4
 ok "the phone's autofill is offered on the sign-in page" 'log | grep -q "FILL asked domain=127.0.0.1 user=True pass=True\|FILL asked domain=127.0.0.1 user=true pass=true"'
 ok "saved details fill in and sign in" 'grep -q "^LOGIN ok=True" results.txt'
