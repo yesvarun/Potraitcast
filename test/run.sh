@@ -87,7 +87,8 @@ task newsagain; ok "new instruction holds back old steps" 'task steer && [ "$(lo
 adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 2; shot 09-running; adb shell input keyevent HOME; sleep 1
 c=$(at CAPTION); echo "caption at $c of $(adb shell wm size | tail -1)"
 ok "words are on the bottom edge" '[ "$(echo $c | cut -d" " -f2)" -gt 2310 ]'
-ok "never above one frame a second" '! grep -E "^FRAME .* gap=0\.[0-5]" results.txt'
+log | grep "^picture sent" | sort -t= -k2 -n | head -3
+ok "never above one frame a second" 'log | grep -q "^picture sent" && ! log | grep -qE "^picture sent after ms=[0-9]{1,3}$"'
 adb shell input tap $(at BUBBLE); ok "blue button stops it" 'saw "talk over" 0'; sleep 1; a=$(cat audio.txt); f=$(grep -c "^FRAME" results.txt); sleep 3; shot 06-stopped
 ok "nothing is sent after that" '[ "$a" = "$(cat audio.txt)" ] && [ "$f" = "$(grep -c "^FRAME" results.txt)" ]'
 n=$(log | grep -c "^ready ms="); adb shell input tap $(at BUBBLE); ok "starts again" 'saw "^ready ms=" $n'; sleep 2; ok "knows the owner next time" 'grep -q "Favourite singer is Satinder Sartaaj" system.txt && grep -q "Often asks for news from The Tribune (punjab)" system.txt && ! grep -q 4821 system.txt'
@@ -152,7 +153,7 @@ spot() { log | grep "^$1 " | tail -1 | cut -d" " -f2-; }
 adb shell input tap $(spot NEXTAT); sleep 1; adb shell input tap $(spot MSGAT); sleep 1; adb shell input text secretword; sleep 1; adb shell input keyevent BACK; sleep 1
 ok "saves what it was shown, without the typed words" 'task watched'
 ok "offers another way after two failures" 'task fails'
-ok "all of Ishara can be set by voice" 'task controls'; sleep 1.5; shot 22-allow; adb shell input tap $(at NO); sleep 1
+ok "all of Ishara can be set by voice" 'task controls'; sleep 1.5; shot 22-allow; adb shell input tap $(at YES); sleep 1
 ok "being less careful needs a tap" 'task askless'; sleep 1.5; adb shell input tap $(at YES); sleep 1
 n=$(log | grep -c "talk over"); task off; ok "switches fully off when told" 'saw "talk over" $n 24'; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 2; shot 23-off
 

@@ -91,6 +91,7 @@ final class Eyes {
         b.compress(Bitmap.CompressFormat.JPEG, 65, o);
         if (!line.sendFrame(o.toByteArray())) return false;
         last = print;
+        if (sentAt > 0) Log.i("Ishara", "picture sent after ms=" + (SystemClock.elapsedRealtime() - sentAt));
         sentAt = SystemClock.elapsedRealtime();
         return true;
     }

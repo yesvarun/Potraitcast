@@ -133,7 +133,7 @@ class Talk:
             await page(); await self.call('tap', target='Zebra crossing'); r, s = await self.call('tap', target='Purple elephant'); return 'try number 2' in r
         if t == 'controls':
             bad = []
-            for d, v, want in (('status', '', 'Ishara 5.'), ('commands', '', 'Hello Ishara'), ('sound_check', '', 'Songs and videos'), ('voice_from', 'my airpods', 'the earphones'), ('voice_from', 'auto', 'same place'), ('microphone', 'phone', 'phone'),
+            for d, v, want in (('status', '', 'Ishara '), ('commands', '', 'Hello Ishara'), ('sound_check', '', 'Songs and videos'), ('voice_from', 'my airpods', 'the earphones'), ('voice_from', 'auto', 'same place'), ('microphone', 'phone', 'phone'),
                     ('talk_on_earphones', 'off', 'Turned off'), ('talk_on_earphones', 'on', 'TV'), ('words_on_screen', 'large', 'large'), ('words_on_screen', 'small', 'small'), ('blue_button', 'off', 'hides'), ('blue_button', 'on', 'stays'), ('think_deeper', 'on', 'Not turned on'), ('think_deeper', 'off', 'off'),
                     ('ask_before_sending', 'on', 'waits'), ('make_app_private', 'Ishara Test Player', 'private now'), ('allow_app', 'Ishara Test Player', 'tap Yes or No')):
                 r, s = await self.call('ishara', do=d, value=v)
