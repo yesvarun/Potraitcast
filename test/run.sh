@@ -213,11 +213,13 @@ ok "they really worked at the same time" 'task teamstatus'; grep "^MOST" results
 sleep 1; adb shell am start -W -n $P/.TeamActivity --ez list true >/dev/null; sleep 2; shot 31-done; adb shell input tap 400 700; sleep 2; shot 32-thread; adb shell input swipe 540 1900 540 500 400; sleep 1; shot 33-chat
 adb shell cmd statusbar expand-notifications; sleep 2; shot 34-note; adb shell cmd statusbar collapse; sleep 1
 adb shell am start -W -n $P/.TeamActivity --es order "SLOWTEAM_one" >/dev/null; sleep 1; adb shell am start -W -n $P/.TeamActivity --es order "SLOWTEAM_two" >/dev/null; sleep 5; shot 35-slow
+for i in $(seq 1 45); do [ "$(grep "Slow job round" results.txt | awk "{print \$2}" | sort -u | wc -l)" -ge 2 ] && break; sleep 2; done      # the free limit a minute may be used up by now
 ok "two orders at once" '[ "$(grep "Slow job round" results.txt | awk "{print \$2}" | sort -u | wc -l)" = 2 ]'
 adb shell "run-as $P kill -9 $(adb shell pidof $P | tr -d '\r')"; sleep 8; adb shell am start -W -n $P/.TeamActivity --ez list true >/dev/null; sleep 3; shot 36-after
 ok "orders survive a restart, and nothing goes on by itself" 'adb shell "run-as $P cat files/team.json" | grep -q "Atta 5 kg prices" && log | grep -q "service on"'
-adb shell am start -W -n $P/.TeamActivity --es order "SLOWTEAM_three" >/dev/null; sleep 4; adb shell "run-as $P am broadcast" >/dev/null 2>&1; adb shell input keyevent HOME
+adb shell am start -W -n $P/.TeamActivity --es order "SLOWTEAM_three" >/dev/null; sleep 4; adb shell input keyevent HOME; sleep 2
 
+adb logcat -d | grep -A30 "FATAL EXCEPTION" | cut -c1-220 | head -70
 ok "no crash" '! log | grep -q "FATAL EXCEPTION"'
 log | grep -E "^(ready|did|result)" | cut -c1-150
 

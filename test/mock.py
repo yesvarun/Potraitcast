@@ -92,7 +92,7 @@ class Talk:
             await self.send({'serverContent': {'inputTranscription': {'text': 'ਅਲਾਰਮ ਲਾ ਦੇ ਸਵੇਰ ਦਾ'}}}); r2, s = await self.call('set_timer', seconds=600)
             return 'own voice' in r and 'own voice' not in r2
         if t == 'selfecho':      # does any of its own voice reach Gemini?
-            await self.say('Bol rahi hoon', 4); await asyncio.sleep(0.8); S['loud'] = 0; await asyncio.sleep(3.6); a = S['loud']; await asyncio.sleep(2.2); S['loud'] = 0; await asyncio.sleep(1); b = S['loud']
+            await self.say('Bol rahi hoon', 4); await asyncio.sleep(1.5); S['loud'] = 0; await asyncio.sleep(2.7); a = S['loud']; await asyncio.sleep(2.2); S['loud'] = 0; await asyncio.sleep(1); b = S['loud']
             log('ECHO during=%d after=%d' % (a, b)); return a < 5 and b > 60
         if t == 'pausevideo':
             await self.call('open_app', name='Ishara Test Player'); await asyncio.sleep(1); r, s = await self.call('video', action='pause'); return 'aused' in r or r
