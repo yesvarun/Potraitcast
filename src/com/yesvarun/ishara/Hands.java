@@ -438,19 +438,20 @@ final class Hands {
         return r;
     }
 
+    private static boolean says(Screen.Item it, String word) { for (String p : it.label.split("\\|")) if (Screen.squash(p).equals(word)) return true; return false; }
+
     /** For a radio or player that was just opened: presses its Play button once it is there. */
     private Done startPlaying(String opened) {
         for (int k = 0; k < 28; k++) {
             Screen sc = read();
             boolean ready = false;
             if (sc.privateApp == null) for (Screen.Item it : sc.items) {
-                String l = Screen.squash(it.label);
-                if (l.equals("pause")) return new Done(opened + " It is playing.", sc);
-                if (l.equals("play") && !it.plain) ready = true;
+                if (says(it, "pause")) return new Done(opened + " It is playing.", sc);
+                if (says(it, "play") && !it.plain) ready = true;
             }
             if (ready) try {
                 touch(sc, new JSONObject().put("target", "Play"), false);
-                for (int i = 0; i < 12; i++) { nap(400); sc = read(); for (Screen.Item it : sc.items) if (Screen.squash(it.label).equals("pause")) return new Done(opened + " It is playing.", sc); }
+                for (int i = 0; i < 12; i++) { nap(400); sc = read(); for (Screen.Item it : sc.items) if (says(it, "pause")) return new Done(opened + " It is playing.", sc); }
                 return new Done(opened + " Play was pressed. It may still be loading.", sc);
             } catch (org.json.JSONException e) { break; }
             nap(350);

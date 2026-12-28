@@ -82,7 +82,7 @@ final class Screen {
             // The status and navigation bars are always there. The notification panel is active when open.
             if (p.equals("com.android.systemui") && !w.isActive() && !w.isFocused()) continue;
             // Ishara's own settings are off limits too, or a task could switch the private list off.
-            boolean own = p.equals(me) && !(BuildConfig.DEBUG && str(w.getTitle()).startsWith("Ishara Test"));
+            boolean own = p.equals(me) && !(BuildConfig.DEBUG && str(w.getTitle()).matches("Ishara Test.*|Osho Radio"));
             if (hide(s, store, p, own)) return roots;
             roots.add(r);
         }
