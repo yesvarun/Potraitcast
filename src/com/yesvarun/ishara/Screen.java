@@ -119,7 +119,7 @@ final class Screen {
         if (onScreen) {
             String hint = str(n.getHintText()), id = n.getViewIdResourceName(), desc = str(n.getContentDescription());
             boolean secret = n.isPassword() || editable && Guard.isPrivateField(hint, id, desc);
-            String own = secret ? "" : first(str(n.getText()), desc);
+            String words = str(n.getText()), own = secret ? "" : squash(words).isEmpty() && !desc.isEmpty() ? desc : first(words, desc);      // a button that shows only ▶ has its name in the description
             if (secret) secrets.add(r);
             if (act) {
                 String l = editable ? first(hint, desc) : first(own, gather(n, 0, new StringBuilder()).toString().trim());
