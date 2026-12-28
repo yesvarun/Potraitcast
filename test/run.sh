@@ -145,6 +145,7 @@ ok "a job stops when the owner speaks" 'task jobstop'
 ok "without room for planning it goes on by itself" 'task jobfull'
 adb shell cmd notification allow_listener $P/$P.MediaAccess; sleep 2
 ok "controls the player directly and knows the title" 'task direct'; log | grep "^SEEKTO" | tail -2
+ok "Osho Radio opens and plays, in any script, also when asked as music" 'task osho'; grep '^OSHO' results.txt; adb shell dumpsys package com.android.chrome >/dev/null; ok "Osho Music opens on the web when it is not installed" 'task oshoweb'; sleep 2; adb shell dumpsys activity activities | grep -m1 -i 'resumedactivity'; adb shell input keyevent HOME; sleep 1
 ok "never takes another player for the song" 'task music'; log | grep "did play_music" | tail -1; adb shell input keyevent HOME; sleep 1
 adb shell cmd notification disallow_listener $P/$P.MediaAccess; sleep 1
 ok "watches instead of acting" 'task watch'; shot 21-watching

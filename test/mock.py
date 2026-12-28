@@ -15,7 +15,7 @@ class Talk:
         self.n += 1; i = 'c%d-%d' % (S['conn'], self.n)
         f = asyncio.get_event_loop().create_future(); self.wait[i] = f
         t = time.time(); await self.send({'toolCall': {'functionCalls': [{'id': i, 'name': name, 'args': args}]}})
-        r = await asyncio.wait_for(f, 90 if name in ('do_task', 'play_music') else 20)
+        r = await asyncio.wait_for(f, 90 if name in ('do_task', 'play_music', 'open_app') else 20)
         assert self.sched.pop(i, None) == 'WHEN_IDLE'
         log('CALL %s %s -> %d ms: %s' % (name, json.dumps(args, ensure_ascii=False), (time.time() - t) * 1000, r['result'].replace('\n', ' ')))
         open('screens.txt', 'a').write('--- %s\n%s\n' % (name, r.get('screen', '')))
@@ -115,6 +115,13 @@ class Talk:
                 r, s = await self.call('video', **a)
                 if want not in r: bad.append(r)
             return ' / '.join(bad) or True
+        if t == 'osho':
+            bad = []
+            for n in ('ਓਸ਼ੋ ਰੇਡੀਓ', 'ओशो रेडियो ऐप', 'Oshow radio'):
+                r, s = await self.call('open_app', name=n, play=True); log('OSHO %s -> %s' % (n, r)); bad += [] if r == 'Opened Osho Radio. It is playing.' else [r]; await self.call('press', button='home')
+            r, s = await self.call('play_music', query='Osho radio'); bad += [] if r == 'Opened Osho Radio. It is playing.' else [r]; await self.call('press', button='home')
+            return True if not bad else ' / '.join(bad)
+        if t == 'oshoweb': r, s = await self.call('open_app', name='ਓਸ਼ੋ ਮਿਊਜ਼ਿਕ'); log('OSHO web -> %s' % r); return r == 'Opened Osho Music.'
         if t == 'music': r, s = await self.call('play_music', query='Satinder Sartaaj Udaarian'); return 'Test Song' not in r
         if t == 'shop':          # the search box is only a picture, and the real one refuses text from outside
             await self.call('open_app', name='Ishara Test Shop'); r, s = await self.call('type_text', target='search', text='atta 5 kg', submit=True); return True if 'Results for atta 5 kg' in s else r

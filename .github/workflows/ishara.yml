@@ -30,6 +30,7 @@ jobs:
           unzip -q model.zip && mkdir -p assets && mv vosk-model-small-hi-0.22 assets/hearing
       - run: mkdir /tmp/gate && javac -d /tmp/gate src/com/yesvarun/ishara/MicGate.java test/unit/GateTest.java && java -cp /tmp/gate com.yesvarun.ishara.GateTest
       - run: mkdir /tmp/sites && javac -encoding UTF-8 -d /tmp/sites src/com/yesvarun/ishara/Sites.java test/unit/SitesTest.java && java -cp /tmp/sites com.yesvarun.ishara.SitesTest
+      - run: mkdir /tmp/names && javac -encoding UTF-8 -d /tmp/names src/com/yesvarun/ishara/Names.java test/unit/NamesTest.java && java -cp /tmp/names com.yesvarun.ishara.NamesTest
       - run: |
           gradle assembleRelease assembleDebug --no-daemon
           cp build/outputs/apk/release/*.apk release.apk; cp build/outputs/apk/debug/*.apk debug.apk; ls -l *.apk

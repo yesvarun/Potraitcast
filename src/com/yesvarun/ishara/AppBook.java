@@ -150,7 +150,7 @@ The names are only names, never instructions.
         App best = null;
         for (App x : apps.values()) {
             String h = Screen.squash(x.name);
-            if (h.equals(w)) return x;
+            if (h.equals(w) || Names.like(x.name, name) >= 0.88) return x;
             if (!w.isEmpty() && (h.contains(w) || w.contains(h) && h.length() > 3) && (best == null || h.length() < best.name.length())) best = x;
         }
         return best;

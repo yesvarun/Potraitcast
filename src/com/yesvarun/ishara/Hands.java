@@ -91,12 +91,16 @@ final class Hands {
             case "show_options": return new Done(options(a), null);
             case "open_app": {
                 String r = openApp(a.optString("name"));
+                if (a.optBoolean("play") && r.startsWith("Opened ")) return startPlaying(r);
                 if (r.startsWith("Opened ")) memory.noticed("open", r.substring(7, r.length() - 1));
                 return after(r);
             }
             case "do_task": return brain.run(a.optString("task"), stop);
             case "team": return new Done(Team.get(s).fromVoice(a.optString("action"), a.optString("order")), null);
-            case "play_music": { memory.noticed("play", a.optString("query")); return player.music(a.optString("query")); }
+            case "play_music": {
+                String[] own = Names.own(a.optString("query"));
+                if (own != null) { String r = openApp(own[0]); if (r.startsWith("Opened ")) { memory.noticed("open", own[0]); return startPlaying(r); } }
+                memory.noticed("play", a.optString("query")); return player.music(a.optString("query")); }
             case "play_youtube": {
                 Done d = player.youtube(a.optString("query"), a.optBoolean("choose"), a.optInt("pick"));
                 if (a.optInt("pick") == 0) memory.noticed("play", a.optString("query"));
@@ -416,6 +420,10 @@ final class Hands {
         if (Screen.squash(name).isEmpty()) return "Say which app.";
         PackageManager pm = s.getPackageManager();
         ResolveInfo best = lookUp(name);
+        String[] own = Names.own(name);
+        // His own web apps open even when they are not installed, or when another name only looks a little like them.
+        if (own != null && (best == null || Names.like(best.loadLabel(pm).toString(), own[0]) < 0.88 && Names.like(best.loadLabel(pm).toString(), name) < 0.88))
+            return go(new Intent(Intent.ACTION_VIEW, Uri.parse(own[1])), "Opened " + own[0] + ".");
         if (best == null) return "No app has that name. The apps are: " + String.join(", ", appNames(s, store));
         String pkg = best.activityInfo.packageName, label = best.loadLabel(pm).toString();
         if (best.activityInfo.name.equals(MainActivity.class.getName())) return "Not allowed: the owner changes Ishara's settings.";
@@ -428,6 +436,26 @@ final class Hands {
             nap(80);
         }
         return r;
+    }
+
+    /** For a radio or player that was just opened: presses its Play button once it is there. */
+    private Done startPlaying(String opened) {
+        for (int k = 0; k < 28; k++) {
+            Screen sc = read();
+            boolean ready = false;
+            if (sc.privateApp == null) for (Screen.Item it : sc.items) {
+                String l = Screen.squash(it.label);
+                if (l.equals("pause")) return new Done(opened + " It is playing.", sc);
+                if (l.equals("play") && !it.plain) ready = true;
+            }
+            if (ready) try {
+                touch(sc, new JSONObject().put("target", "Play"), false);
+                for (int i = 0; i < 12; i++) { nap(400); sc = read(); for (Screen.Item it : sc.items) if (Screen.squash(it.label).equals("pause")) return new Done(opened + " It is playing.", sc); }
+                return new Done(opened + " Play was pressed. It may still be loading.", sc);
+            } catch (org.json.JSONException e) { break; }
+            nap(350);
+        }
+        return after(opened + " No play button was found yet. Look at the screen and press it.");
     }
 
     /** {package, name} of an installed app, or null. */
@@ -447,6 +475,8 @@ final class Hands {
             int v = l.equals(want) ? 100 : l.startsWith(want) ? 80 - Math.min(20, l.length() - want.length())
                     : l.length() >= 3 && want.startsWith(l) ? 55 : l.contains(want) ? 50
                     : near(l, want) ? 40 : r.activityInfo.packageName.toLowerCase(Locale.ROOT).contains(want) ? 20 : 0;
+            double like = Names.like(r.loadLabel(pm).toString(), name);              // the same name by its sound, in any of the three scripts
+            if (like >= 0.62) v = Math.max(v, (int) Math.round(like >= 0.88 ? 84 + 10 * like : 60 * like));
             if (v > score) { score = v; best = r; }
         }
         return best;
