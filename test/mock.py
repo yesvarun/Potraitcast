@@ -331,7 +331,7 @@ class Plan(http.server.BaseHTTPRequestHandler):
         rules = b.get('systemInstruction', {'parts': [{'text': ''}]})['parts'][0]['text']
         if 'googleSearch' in json.dumps(b.get('tools', [])):
             log('SEARCH %s' % model); return self.out(200, {'candidates': [{'content': {'parts': [{'text': 'Shop A lists atta 5 kg.'}]}, 'groundingMetadata': {'groundingChunks': [{'web': {'uri': 'http://127.0.0.1:8081/page', 'title': 'shopa.example'}}]}}]})
-        if 'Aladin' in rules or 'You study the apps' in rules: return self.team(b, rules, b['contents'][0]['parts'][0]['text'])
+        if 'Aladin' in rules or 'You study the apps' in rules or 'You write one part of a chapter' in rules: return self.team(b, rules, b['contents'][0]['parts'][0]['text'])
         p = b['contents'][0]['parts']; t = p[0]['text']; pic = next((x['inlineData']['data'] for x in p if 'inlineData' in x), '')
         if pic: im = Image.open(io.BytesIO(base64.b64decode(pic))); open('plan.jpg', 'wb').write(base64.b64decode(pic))
         screen = t.split('On the screen now:')[1]; planning = 'Make the plan' in t; job = t.split('\n')[0]
