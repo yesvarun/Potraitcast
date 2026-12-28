@@ -278,16 +278,32 @@ public final class IsharaService extends AccessibilityService {
             if (!again) overlay.caption("Ishara " + BuildConfig.VERSION_NAME + " is listening. Speak any time.", true);
             else { overlay.caption("", true); eyes.again(); }
         }
-        @Override public void audio(byte[] pcm) { if (mine()) mouth.say(pcm); }
+        private volatile boolean ignoring, ignoreSeen;      // Gemini is answering Ishara's own echo
+        private volatile long ignoreFrom, spokeUntil;
+        private int echoed;
+
+        private boolean ignore() {
+            if (!ignoring) return false;
+            if (SystemClock.elapsedRealtime() - ignoreFrom > 9000) { ignoring = false; return false; }
+            return ignoreSeen = true;
+        }
+
+        @Override public void audio(byte[] pcm) {
+            if (!mine() || ignore()) return;
+            mouth.say(pcm);
+            spokeUntil = Math.max(spokeUntil, SystemClock.elapsedRealtime()) + pcm.length / 48;
+        }
         /** The owner spoke over Ishara, or gave a new instruction in the middle of a job. */
         @Override public void interrupted() {
             plan++;
             mouth.hush();
+            spokeUntil = Math.min(spokeUntil, SystemClock.elapsedRealtime());
             newTurn = true;
             Log.i("Ishara", "steered");
         }
         @Override public void turnDone() {
             newTurn = true;
+            if (ignoring && ignoreSeen) { ignoring = false; heard.setLength(0); }
             if (mine() && SORRY.matcher(lastSpoken).find() && !lastSpoken.equals(sorry)) { sorry = lastSpoken; journal.note("Ishara said: " + Screen.cut(sorry, 140)); }
         }
         @Override public void note(String what) { if (mine()) journal.note(what); }
@@ -298,16 +314,24 @@ public final class IsharaService extends AccessibilityService {
             // New words that began after the last step was planned: a change of course while it works silently.
             if (voiceAt > toolAt + 150 && toolAt > 0) { plan++; toolAt = 0; Log.i("Ishara", "steered while working"); }
             eyes.wake(false);
-            // Heard its own voice from the speaker: be stricter from now on.
-            if (heard.length() > 14 && !lastSpoken.isEmpty() && echoes(heard.toString(), lastSpoken) && ears.ease < 2.2) {
-                ears.ease *= 1.35;
-                lastSpoken = "";
-                Log.i("Ishara", "heard itself, ease=" + ears.ease);
-            }
+            // Heard its own voice from the speaker or the TV: that is not a request. Drop the answer to it.
+            boolean self = SystemClock.elapsedRealtime() < spokeUntil + 6000 && echoes(heard.toString(), lastSpoken);
+            if (self && !ignoring) {
+                ignoring = true;
+                ignoreSeen = false;
+                ignoreFrom = SystemClock.elapsedRealtime();
+                mouth.hush();
+                echoed++;
+                Log.i("Ishara", "heard itself, times=" + echoed);
+                journal.note("heard its own voice from " + (mouth.place().isEmpty() ? "the speaker" : mouth.place()));
+                if (echoed == 2) { ears.strict = true; overlay.notice("I hear my own voice from the speaker. For now I listen after I finish talking. With earphones you can talk over me."); }
+            } else if (!self) ignoring = false;
+            if (ignoring) return;
             overlay.caption(heard.toString().trim(), true);
         }
         @Override public void spoken(String w) {
             if (!mine()) return;
+            if (ignore()) return;
             if (newTurn) { spoken.setLength(0); newTurn = false; }
             spoken.append(w);
             lastSpoken = spoken.toString();
@@ -316,6 +340,7 @@ public final class IsharaService extends AccessibilityService {
         }
         @Override public void tool(LiveSession.Call c) {
             if (!mine()) return;
+            if (ignore()) { line.answer(c, "Not done: those words were your own voice coming back, not the owner. Stay silent and wait for the owner.", ""); return; }
             long asked = SystemClock.elapsedRealtime();
             int then = plan;
             toolAt = asked;
@@ -377,7 +402,7 @@ public final class IsharaService extends AccessibilityService {
         String s = " " + Screen.squash(said) + " ";
         int hit = 0;
         for (String x : w) if (s.contains(" " + x + " ")) hit++;
-        return w.length >= 3 && hit >= w.length * 0.7;
+        return w.length >= 4 && hit >= w.length * 0.75;
     }
 
     /** One line for the app: is it on, and is it listening. */

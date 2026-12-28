@@ -28,6 +28,7 @@ jobs:
           [ -f model.zip ] || curl -sSfL --retry 4 -o model.zip https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip
           echo "7c50a10866889f0ac21d912c20537a055a597ed09fc1d3e5bcd798f9f0017e48  model.zip" | sha256sum -c
           unzip -q model.zip && mkdir -p assets && mv vosk-model-small-hi-0.22 assets/hearing
+      - run: mkdir /tmp/gate && javac -d /tmp/gate src/com/yesvarun/ishara/MicGate.java test/unit/GateTest.java && java -cp /tmp/gate com.yesvarun.ishara.GateTest
       - run: |
           gradle assembleRelease assembleDebug --no-daemon
           cp build/outputs/apk/release/*.apk release.apk; cp build/outputs/apk/debug/*.apk debug.apk; ls -l *.apk

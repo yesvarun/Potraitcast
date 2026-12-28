@@ -31,6 +31,8 @@ final class Ears {
     private volatile boolean on = true;
     /** 1 is normal; smaller hears quieter voices over other sound. */
     volatile double ease = 0.85;
+    /** Listen only between sentences, because its own voice kept coming back. */
+    volatile boolean strict;
 
     private final Store store;
     private final Boost boost = new Boost();
@@ -114,7 +116,7 @@ final class Ears {
         short[] f = new short[FRAME];
         MicGate gate = new MicGate();
         byte[] silence = new byte[FRAME * 2];
-        int count = 0;
+        int count = 0, delay = -1;
         boolean silenced = false;
         while (on && !again) {
             int n = r.read(f, 0, FRAME);
@@ -144,13 +146,14 @@ final class Ears {
                 changedAt = 0;
                 if ((Route.headset(am, store) != null) != borrowed) { again = true; mouth.choose(); }
             }
-            double own = mouth.inEar() ? 0 : mouth.loudness();
+            gate.place(mouth.spot);
             if (SystemClock.elapsedRealtime() - askedAt > 250) { others = Mouth.others(am, mouth); askedAt = SystemClock.elapsedRealtime(); }
-            boolean other = own < 60 && others, before = gate.isOpen();
-            boolean speech = own >= 60 || other ? before : rms > Math.max(140, gate.noise() * 2.6);
-            gate.push(b, rms, own, other, ease, x -> { boost.apply(x, rms, speech); out.sound(x); });
+            boolean other = others, before = gate.isOpen();
+            boolean speech = gate.isActive() || other ? before : rms > Math.max(140, gate.noise() * 2.6);
+            gate.push(b, rms, mouth.level(), other, ease, strict, x -> { boost.apply(x, rms, speech); out.sound(x); });
+            if (gate.delay() != delay) { delay = gate.delay(); Log.i("Ishara", "own voice comes back after ms=" + delay * 32); }
             if (gate.isOpen() != before) { Log.i("Ishara", (before ? "voice ends" : "voice over sound")); mouth.soft(gate.isOpen()); }
-            boolean voice = own >= 60 || other ? gate.isOpen() : speech;
+            boolean voice = gate.isActive() || other ? gate.isOpen() : speech;
             if (count % 3 == 0) out.level((float) Math.min(1, rms * boost.gain() / 5000), voice);
         }
     }

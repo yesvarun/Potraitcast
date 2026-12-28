@@ -41,13 +41,13 @@ final class Mouth {
         @Override public void onAudioDevicesAdded(AudioDeviceInfo[] d) { moved = true; }
         @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] d) { moved = true; }
     };
-    private final double[] loud = new double[48];
-    private final long[] loudAt = new long[48];
+    private final double[] loud = new double[128];
+    private final long[] loudAt = new long[128];
     private int piece;
 
     private AudioTrack track;                       // touched only by the player thread
     private volatile String place = "";
-    private volatile boolean on = true, hold, cut, soft, moved, active, headset, inEar;
+    private volatile boolean on = true, hold, cut, soft, moved, active, headset;
     private boolean borrowed;
     private volatile long lostAt, talkingUntil, idleSince;
     private boolean ducked, warned;
@@ -79,9 +79,6 @@ final class Mouth {
 
     boolean isTalking() { return !queue.isEmpty() || SystemClock.elapsedRealtime() < talkingUntil + 250; }
 
-    /** Only the owner's ears get it, so none of it comes back into the microphone. */
-    boolean inEar() { return inEar; }
-
     /** Where the voice comes out, in words, once it has spoken. */
     String place() { return place; }
 
@@ -99,21 +96,30 @@ final class Mouth {
         return false;
     }
 
-    /** The loudest Ishara has been just now, as it reaches the speaker. */
-    synchronized double loudness() {
+    /** How loud Ishara is at this very moment, going by when each piece really plays and not when it was handed over. */
+    synchronized double level() {
         long now = SystemClock.elapsedRealtime();
         double top = 0;
-        for (int i = 0; i < loud.length; i++) if (now - loudAt[i] < 700) top = Math.max(top, loud[i]);
+        for (int i = 0; i < loud.length; i++) if (loudAt[i] > 0 && now - loudAt[i] >= 0 && now - loudAt[i] < 40) top = Math.max(top, loud[i]);
         return top;
     }
 
-    private synchronized void played(byte[] b, int from, int n) {
+    private synchronized void played(byte[] b, int from, int n, long when) {
         double sum = 0;
         for (int i = from; i + 1 < from + n; i += 2) { double v = (short) ((b[i] & 0xFF) | b[i + 1] << 8); sum += v * v; }
         loud[piece] = Math.sqrt(sum / Math.max(1, n / 2)) * (soft ? 0.25 : 1);
-        loudAt[piece] = SystemClock.elapsedRealtime();
+        loudAt[piece] = when;
         piece = (piece + 1) % loud.length;
     }
+
+    /** What was still waiting to be played never will be. */
+    private synchronized void unplayed() {
+        long now = SystemClock.elapsedRealtime();
+        for (int i = 0; i < loud.length; i++) if (loudAt[i] > now) loudAt[i] = 0;
+    }
+
+    /** The kind of place the voice comes from now. Each sends its own echo back. */
+    volatile int spot = AUTO;
 
     // ---- the player thread ------------------------------------------------------------------
 
@@ -195,6 +201,7 @@ final class Mouth {
 
     private void flush() {
         if (track == null) return;
+        unplayed();
         try { track.pause(); track.flush(); written = 0; } catch (IllegalStateException e) { rebuild("flush"); }
         active = false;
         idleSince = SystemClock.elapsedRealtime();
@@ -236,10 +243,11 @@ final class Mouth {
                 continue;
             }
             stuckSince = 0;
-            played(b, at, n);
-            at += n;
             written += n / 2;
             talkingUntil = now + Math.max(0, written - (track.getPlaybackHeadPosition() & 0xFFFFFFFFL)) * 1000 / RATE;
+            played(b, at, n, talkingUntil - n * 500L / RATE);
+            at += n;
+            if (written < RATE / 2 && written % (RATE / 10) < PIECE / 2) where();
         }
         where();
     }
@@ -254,7 +262,7 @@ final class Mouth {
     private void where() {
         AudioDeviceInfo d = track == null ? null : track.getRoutedDevice();
         if (d == null) return;
-        inEar = kind(d.getType()) == EARPHONES;
+        spot = d.getType();                                         // the exact kind: a Bluetooth speaker is not an earphone
         int k = kind(d.getType()), max = Math.max(1, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
         String p = (k == SPEAKER ? "phone speaker" : k == TV ? "TV" : k == EARPHONES ? "earphones" : "other output")
                 + (am.isVolumeFixed() || headset ? "" : ", volume " + am.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / max + "%");

@@ -123,6 +123,7 @@ adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 2; shot 12-reason; r
 
 # Typing where apps make it hard, learning, and Ishara's own switches
 adb shell input keyevent HOME; sleep 1; n=$(log | grep -c "^ready ms="); adb shell input tap $(at BUBBLE); saw "^ready ms=" $n 40; sleep 1
+ok "does not answer its own echo, but does answer the owner" 'task echo'; adb shell input keyevent HOME; sleep 1
 ok "types in a search box that is only a picture" 'task shop'; shot 20-shop
 ok "types in a box that does not say it is one" 'task shopblind'
 ok "never types in a secret box" 'task shopsecret'

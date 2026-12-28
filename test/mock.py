@@ -85,6 +85,12 @@ class Talk:
             for i in range(3):
                 await self.send({'serverContent': {'interactionStatus': 'IN_PROGRESS'}}); await self.say('सिस्टम में गड़बड़ हो गई, फिर से कोशिश करती हूँ।'); await asyncio.sleep(1)
             return True
+        if t == 'echo':          # the TV sends its own sentence back, and Gemini takes that for a request
+            await self.say('ਮੈਂ ਹੁਣੇ ਬਲਿੰਕਿਟ ਖੋਲ੍ਹ ਕੇ ਆਟਾ ਲੱਭਦੀ ਹਾਂ', 1); await asyncio.sleep(0.5)
+            await self.send({'serverContent': {'inputTranscription': {'text': 'ਹੁਣੇ ਬਲਿੰਕਿਟ ਖੋਲ੍ਹ ਕੇ ਆਟਾ ਲੱਭਦੀ'}}})
+            r, s = await self.call('set_alarm', hour=3, minute=3); await self.say('ਠੀਕ ਹੈ', 1); await asyncio.sleep(0.5)
+            await self.send({'serverContent': {'inputTranscription': {'text': 'ਅਲਾਰਮ ਲਾ ਦੇ ਸਵੇਰ ਦਾ'}}}); r2, s = await self.call('set_timer', seconds=600)
+            return 'own voice' in r and 'own voice' not in r2
         if t == 'shop':          # the search box is only a picture, and the real one refuses text from outside
             await self.call('open_app', name='Ishara Test Shop'); r, s = await self.call('type_text', target='search', text='atta 5 kg', submit=True); return True if 'Results for atta 5 kg' in s else r
         if t == 'shopblind':     # a box that does not say it is one
