@@ -114,7 +114,7 @@ final class Eyes {
         Rect d = s.hands().display();
         if (Screen.look(s, store, d).privateApp != null) return null;
         Bitmap full = capture(s);
-        if (full == null) { SystemClock.sleep(450); full = capture(s); }              // Android allows only a few a second
+        for (int i = 0; i < 4 && full == null; i++) { SystemClock.sleep(370); full = capture(s); }              // Android allows only a few a second
         Screen sc = Screen.read(s, store, d);
         if (full == null || sc.privateApp != null) return null;
         float k = Math.min(1f, 1280f / Math.max(full.getWidth(), full.getHeight()));

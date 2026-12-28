@@ -17,6 +17,14 @@ final class Media {
         catch (SecurityException e) { return false; }
     }
 
+    /** The player of one app only. */
+    static MediaController of(Context c, String pkg) {
+        try {
+            for (MediaController m : c.getSystemService(MediaSessionManager.class).getActiveSessions(new ComponentName(c, MediaAccess.class))) if (m.getPackageName().equals(pkg)) return m;
+        } catch (SecurityException ignored) {}
+        return null;
+    }
+
     static MediaController now(Context c) {
         try {
             MediaController first = null;

@@ -126,7 +126,7 @@ final class Player {
             if (sc.text().contains("isn’t available") || sc.text().contains("isn't available") || sc.text().contains("Video unavailable"))
                 return new Hands.Done("YouTube says this video is not available. Try the next one.", sc);
             if (playing()) {
-                String real = Media.title(Media.now(s));                     // what is really playing, if Android tells
+                String real = Media.title(Media.of(s, "com.google.android.youtube"));                     // what is really playing, if Android tells
                 if (!real.isEmpty()) name = real;
                 state = (sc.text().contains("Sponsored ·") ? "An advertisement is playing first, then: " : "Playing now: ") + name;
                 return new Hands.Done(state, sc);
@@ -207,7 +207,9 @@ final class Player {
     /** Songs: asks YouTube Music to play it, without touching the screen. */
     Hands.Done music(String q) {
         if (q.trim().isEmpty()) return new Hands.Done("Say what to play.", null);
-        String was = Media.title(Media.now(s));
+        final String app = "com.google.android.apps.youtube.music";
+        boolean exact = Media.allowed(s);
+        String was = Media.title(Media.of(s, app));
         if (playing()) { key(KeyEvent.KEYCODE_MEDIA_PAUSE); waitPlaying(false, 800); }
         try {
             s.startActivity(new Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).setPackage("com.google.android.apps.youtube.music")
@@ -215,11 +217,13 @@ final class Player {
         } catch (ActivityNotFoundException | SecurityException e) { return youtube(q, false, 0); }
         long end = SystemClock.uptimeMillis() + 10000;
         while (SystemClock.uptimeMillis() < end && !s.stopped()) {
-            if (playing()) {
+            android.media.session.MediaController it = Media.of(s, app);
+            if (exact && it != null && Media.isPlaying(it)) {              // only YouTube Music itself counts, not another player
                 String is = "";
-                for (int i = 0; i < 15; i++) { is = Media.title(Media.now(s)); if (!is.isEmpty() && !is.equals(was)) break; Hands.nap(200); }
-                return new Hands.Done("Playing now in YouTube Music: " + (is.isEmpty() ? q + " (the exact title is not known)" : is), null);
+                for (int i = 0; i < 15; i++) { is = Media.title(Media.of(s, app)); if (!is.isEmpty() && !is.equals(was)) break; Hands.nap(200); }
+                return new Hands.Done("Playing now in YouTube Music: " + (is.isEmpty() ? q : is), null);
             }
+            if (!exact && playing()) return new Hands.Done("Something started playing after asking YouTube Music for " + q + ". Look at the screen before saying which song it is.", hands.read());
             Hands.nap(200);
         }
         return new Hands.Done("YouTube Music opened but did not start it. Use play_youtube instead.", hands.read());

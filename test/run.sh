@@ -138,12 +138,13 @@ ok "uses it the next time, once" 'task learned'
 adb shell input keyevent HOME; sleep 1
 ok "does a whole job: opens the shop, searches, reports" 'task job'; shot 25-job
 ok "with a sharp picture, a plan first, and what it was taught" 'grep "^PLAN" results.txt | grep -q "gemini-3.8-flash plan" && grep "^PLAN" results.txt | grep -q "taught=True"'; grep "^PLAN" results.txt | head -8
+ok "every step had its picture" '! grep "^PLAN" results.txt | grep -q "picture=None"'
 ok "a job never pays by itself" 'task jobpay'; sleep 1; adb shell input tap $(at NO); sleep 1
 ok "a job stops when the owner speaks" 'task jobstop'
 ok "without room for planning it goes on by itself" 'task jobfull'
 adb shell cmd notification allow_listener $P/$P.MediaAccess; sleep 2
 ok "controls the player directly and knows the title" 'task direct'; log | grep "^SEEKTO" | tail -2
-task music; log | grep "did play_music" | tail -1; adb shell input keyevent HOME; sleep 1
+ok "never takes another player for the song" 'task music'; log | grep "did play_music" | tail -1; adb shell input keyevent HOME; sleep 1
 adb shell cmd notification disallow_listener $P/$P.MediaAccess; sleep 1
 ok "watches instead of acting" 'task watch'; shot 21-watching
 adb shell am start -W -n $P/.TestActivity >/dev/null; sleep 2
@@ -153,7 +154,7 @@ ok "saves what it was shown, without the typed words" 'task watched'
 ok "offers another way after two failures" 'task fails'
 ok "all of Ishara can be set by voice" 'task controls'; sleep 1.5; shot 22-allow; adb shell input tap $(at NO); sleep 1
 ok "being less careful needs a tap" 'task askless'; sleep 1.5; adb shell input tap $(at YES); sleep 1
-task off; ok "switches fully off when told" 'sleep 6; log | tail -6 | grep -q "talk over"'; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 2; shot 23-off
+n=$(log | grep -c "talk over"); task off; ok "switches fully off when told" 'saw "talk over" $n 24'; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 2; shot 23-off
 
 # "Hello Ishara", recognised on the phone
 python3 - <<'PY'
