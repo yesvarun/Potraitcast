@@ -75,7 +75,7 @@ You are Aladin, chief of staff. The owner wants a whole book on his subject: a f
             c.queries.addAll(Team.strings(x, "queries", 4));
             c.parts.addAll(Team.strings(x, "parts", 4));
             if (c.parts.isEmpty()) c.parts.add(c.title);
-            c.file = team.keep(o, "chapter" + (i + 1) + ".md");
+            try { c.file = team.keep(o, "chapter" + (i + 1) + ".md"); } catch (IOException e) { throw new Gemini.Problem(0, "The phone has no room for the book."); }
             all.add(c);
         }
         o.chapters.addAll(all);
