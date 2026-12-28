@@ -35,6 +35,7 @@ Reply with JSON. "actions" holds the next one to three steps, in order. Give mor
 
 Actions
 - open_app: app. Always use this to open an app, never the home screen.
+- open_search: app, text. Opens an app straight at the results for these words. The quickest way when it works. If not, use open_app and type_text.
 - type_text: text, target, submit. To search in any app use target "search" and submit true: it finds and opens the search box by itself. For another box give its hint as target. If the box has no words, tap it first and then use type_text without target.
 - tap, long_press: target is the exact words on the thing, copied from the list. Also give x and y, 0 to 1000 across and down the picture, at its middle. Without words x and y are enough.
 - scroll: direction down, up, left or right.
@@ -57,7 +58,7 @@ How to work
 "check":{"type":"STRING","description":"One short sentence: what the screen shows and whether the last step worked."},
 "say":{"type":"STRING"},"done":{"type":"BOOLEAN"},"failed":{"type":"BOOLEAN"},"answer":{"type":"STRING"},
 "actions":{"type":"ARRAY","items":{"type":"OBJECT","properties":{
-"name":{"type":"STRING","enum":["open_app","type_text","tap","long_press","scroll","press","wait"]},
+"name":{"type":"STRING","enum":["open_app","open_search","type_text","tap","long_press","scroll","press","wait"]},
 "app":{"type":"STRING"},"target":{"type":"STRING"},"text":{"type":"STRING"},"submit":{"type":"BOOLEAN"},
 "x":{"type":"INTEGER"},"y":{"type":"INTEGER"},"direction":{"type":"STRING","enum":["down","up","left","right"]},
 "button":{"type":"STRING","enum":["back","home","recent_apps","notifications","quick_settings"]}},"required":["name"]}}},
@@ -128,9 +129,20 @@ How to work
     private Hands.Done act(String name, JSONObject a) {
         try {
             if (name.equals("open_app")) return hands.run("open_app", new JSONObject().put("name", a.optString("app", a.optString("target"))));
+            if (name.equals("open_search")) return search(a.optString("app"), a.optString("text"));
             if (name.equals("wait")) return hands.run("read_screen", new JSONObject().put("wait_seconds", 2));
         } catch (JSONException e) { throw new IllegalStateException(e); }
         return hands.run(name, a);
+    }
+
+    private Hands.Done search(String app, String words) {
+        AppBook.App x = Team.get(s).book().find(app);
+        if (x == null || x.link.isEmpty() || words.trim().isEmpty() || store.isPrivate(x.pkg, x.name)) return new Hands.Done("This app has no direct search. Use open_app and type_text.", null);
+        try {
+            s.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(x.link.replace("{q}", java.net.URLEncoder.encode(words.trim(), "UTF-8")))).setPackage(x.pkg).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (android.content.ActivityNotFoundException | SecurityException | java.io.UnsupportedEncodingException e) { return new Hands.Done("The direct search did not open. Use open_app and type_text.", null); }
+        Hands.nap(900);
+        return new Hands.Done("Opened " + x.name + " at the results for " + words + ".", hands.steady());
     }
 
     private JSONObject ask(String[] models, String job, String plan, List<String> steps, Screen sc, boolean planning, BooleanSupplier stop) throws Gemini.Problem {

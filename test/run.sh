@@ -201,16 +201,23 @@ adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 1; adb shell input s
 adb shell input keyevent HOME; sleep 1; n=$(log | grep -c "^ready ms="); adb shell input tap $(at BUBBLE); saw "^ready ms=" $n 40; sleep 1
 ok "Aladin takes an order by voice and names his helpers" 'task team'
 adb shell am start -W -n $P/.TeamActivity --ez list true >/dev/null; sleep 2; shot 30-team
-ok "the order is finished and reported" 'saw "^team Aladin to You: .*Shop B: ₹225" 0 180'; log | grep "^team " | tail -16
+ok "the order is finished and reported" 'saw "^team Aladin to You: ਦੁਕਾਨ A ਤੋਂ ਲਓ" 0 260'; log | grep "^team " | tail -16
 ok "one helper used the phone's screen" 'log | grep "^team .* to Aladin" | grep -q "results for atta 5 kg"'
 ok "a page was found by search and read as text" 'grep -q "^SEARCH gemini-2.5-flash-lite" results.txt && log | grep "^team .* to Aladin" | grep -q "Shop A: ₹210 for 5 kg"'
 ok "helpers tell each other things and wait for each other" 'log | grep "^team .* to Aladin" | grep -q "Note seen: True. Result seen: True"'
 ok "a later piece gets the earlier results" 'log | grep "^team .* to Aladin" | grep -q "Known: True"'
 ok "Aladin sends weak work back once" 'log | grep "^team .* to Aladin" | grep -q "exact ₹225" && [ "$(grep -c "^TEAM check" results.txt)" = 2 ]'
-ok "the phone shows a message" 'adb shell dumpsys notification --noredact | grep -q "Atta 5 kg prices is done"'
+ok "the phone shows a message with a picture" 'adb shell dumpsys notification --noredact > note.txt; grep -q "ਦੁਕਾਨ A ਤੋਂ ਲਓ" note.txt && grep -q "BigPictureStyle" note.txt'
+ok "with the sound for shopping" 'grep -A60 "ਦੁਕਾਨ A ਤੋਂ ਲਓ" note.txt | grep -q "done_2" || grep -B60 "ਦੁਕਾਨ A ਤੋਂ ਲਓ" note.txt | grep -q "done_2"'
+ok "Aladin studied the apps and plans with that" 'grep -q "^STUDY" results.txt && grep -q "^TEAM plan apps=True deep=True" results.txt'; grep "^STUDY\|^TEAM plan\|^TEAM check" results.txt | cut -c1-300
+ok "only a search address that really opens the app is kept" 'adb shell "run-as $P cat files/apps.json" > apps.json; ! grep -q "wrong.example" apps.json'
+ok "a second wave goes deeper" 'grep -q "Price per kilo" results.txt'
+ok "a hidden browser runs a lively shop: types, presses, keeps a picture" 'log | grep "^team .* to Aladin" | grep -q "per kilo ₹45. Searched: True"'
+ok "it never presses Pay and never fills in a password" 'log | grep "^team .* to Aladin" | grep -q "Pay refused: True. Password refused: True"'
+ok "the app that worked is remembered" 'adb shell "run-as $P cat files/apps.json" | tr "{" "\n" | grep "Ishara Test Shop" | grep -q "worked.:1"'
 ok "the live talk hears it too" 'has "TEXT .Phone. Aladin.s team has finished" 0'
 ok "they really worked at the same time" 'task teamstatus'; grep "^MOST" results.txt | tail -1
-sleep 1; adb shell am start -W -n $P/.TeamActivity --ez list true >/dev/null; sleep 2; shot 31-done; adb shell input tap 400 700; sleep 2; shot 32-thread; adb shell input swipe 540 1900 540 500 400; sleep 1; shot 33-chat
+sleep 1; adb shell am start -W -n $P/.TeamActivity --ez list true >/dev/null; sleep 2; shot 31-done; adb shell input tap 400 900; sleep 3; shot 32-report; for k in 1 2 3; do adb shell input swipe 540 1900 540 500 700; sleep 1.5; shot 33-report$k; done; ok "the report opens" 'adb shell dumpsys activity activities | grep -q "ResumedActivity.*ReportActivity"'; adb shell input keyevent BACK; sleep 1
 adb shell cmd statusbar expand-notifications; sleep 2; shot 34-note; adb shell cmd statusbar collapse; sleep 1
 adb shell am start -W -n $P/.TeamActivity --es order "SLOWTEAM_one" >/dev/null; sleep 1; adb shell am start -W -n $P/.TeamActivity --es order "SLOWTEAM_two" >/dev/null; sleep 5; shot 35-slow
 for i in $(seq 1 45); do [ "$(grep "Slow job round" results.txt | awk "{print \$2}" | sort -u | wc -l)" -ge 2 ] && break; sleep 2; done      # the free limit a minute may be used up by now

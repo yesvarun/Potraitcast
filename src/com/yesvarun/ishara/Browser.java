@@ -1,0 +1,179 @@
+package com.yesvarun.ishara;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.util.Log;
+import android.view.View;
+import android.webkit.CookieManager;
+import android.webkit.JsPromptResult;
+import android.webkit.JsResult;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
+
+/**
+ * A browser that nobody sees. Every helper can have one, so several websites are worked at the same time while the
+ * owner uses the phone. It is not signed in anywhere, never pays and never fills in private fields.
+ */
+@SuppressLint("SetJavaScriptEnabled")
+final class Browser {
+    static final class Page { String title = "", url = "", text = ""; final JSONArray pictures; Page(JSONArray p) { pictures = p; } }
+
+    private static final int W = 1080, H = 2200;
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final String READ = "(function(){var n=0,o=[],v=function(e){var r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>4&&r.height>4&&s.visibility!='hidden'&&s.display!='none'&&s.opacity!='0'};"
+            + "document.querySelectorAll('[data-ishara]').forEach(function(e){e.removeAttribute('data-ishara')});"
+            + "document.querySelectorAll('a[href],button,input,textarea,select,[role=button],[role=link],[role=tab],[onclick]').forEach(function(e){if(n>=70||!v(e))return;"
+            + "var t=(e.getAttribute('aria-label')||e.innerText||e.value||e.placeholder||e.title||e.name||'').replace(/\\s+/g,' ').trim().slice(0,80);if(!t)return;n++;e.setAttribute('data-ishara',n);"
+            + "var f=/^(INPUT|TEXTAREA)$/.test(e.tagName)&&!/^(button|submit|checkbox|radio|image|reset)$/.test(e.type);o.push(n+(f?' [box] ':e.tagName=='SELECT'?' [list] ':' ')+t)});"
+            + "var p=[];document.querySelectorAll('img').forEach(function(i){if(p.length<6&&i.naturalWidth>=240&&i.naturalHeight>=180&&/^https?:/.test(i.currentSrc||i.src)&&v(i))p.push({src:i.currentSrc||i.src,about:(i.alt||'').slice(0,90)})});"
+            + "var g=document.querySelector('meta[property=\"og:image\"]');if(g&&/^https?:/.test(g.content))p.unshift({src:g.content,about:document.title.slice(0,90)});"
+            + "return JSON.stringify({title:document.title,url:location.href,ready:document.readyState,text:(document.body?document.body.innerText:'').replace(/[ \\t]+/g,' ').replace(/\\n\\s*\\n+/g,'\\n').slice(0,9000),things:o.join('\\n'),pictures:p})})()";
+
+    private final Context c;
+    private WebView web;
+    private JSONObject last;
+
+    Browser(Context context) { c = context; }
+
+    private static <T> T main(Supplier<T> what, long wait) {
+        AtomicReference<T> got = new AtomicReference<>();
+        CountDownLatch done = new CountDownLatch(1);
+        MAIN.post(() -> { try { got.set(what.get()); } catch (RuntimeException e) { Log.w("Ishara", "browser", e); } finally { done.countDown(); } });
+        try { done.await(wait, TimeUnit.MILLISECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        return got.get();
+    }
+
+    private WebView make() {
+        WebView w = new WebView(c);
+        WebSettings s = w.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setGeolocationEnabled(false);
+        s.setSupportMultipleWindows(false);
+        s.setUseWideViewPort(true);
+        s.setUserAgentString(s.getUserAgentString().replace("; wv", "").replaceAll("Version/\\S+ ", ""));
+        CookieManager.getInstance().setAcceptThirdPartyCookies(w, false);
+        w.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !Web.looksPublic(r.getUrl().toString()); }        // apps, phone numbers and the like stay closed
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                String u = r.getUrl().toString();
+                return u.startsWith("data:") || u.startsWith("blob:") || Web.looksPublic(u) ? null : new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
+            }
+        });
+        w.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onJsAlert(WebView v, String u, String m, JsResult r) { r.confirm(); return true; }
+            @Override public boolean onJsConfirm(WebView v, String u, String m, JsResult r) { r.cancel(); return true; }
+            @Override public boolean onJsPrompt(WebView v, String u, String m, String d, JsPromptResult r) { r.cancel(); return true; }
+        });
+        w.setDownloadListener((u, a, d, m, l) -> { });
+        w.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        w.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(H, View.MeasureSpec.EXACTLY));
+        w.layout(0, 0, W, H);
+        w.resumeTimers();
+        return w;
+    }
+
+    private String js(String code) {
+        AtomicReference<String> got = new AtomicReference<>("null");
+        CountDownLatch done = new CountDownLatch(1);
+        MAIN.post(() -> { if (web == null) done.countDown(); else web.evaluateJavascript(code, r -> { got.set(r); done.countDown(); }); });
+        try { done.await(6, TimeUnit.SECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        return got.get();
+    }
+
+    /** Waits until the page stands still, then reads it. */
+    private Page settle(int most) throws IOException {
+        long end = SystemClock.elapsedRealtime() + most;
+        String before = "";
+        int still = 0;
+        JSONObject now = null;
+        while (SystemClock.elapsedRealtime() < end) {
+            SystemClock.sleep(450);
+            try {
+                String r = js(READ);
+                if (r == null || r.equals("null")) continue;
+                now = new JSONObject(new JSONArray("[" + r + "]").getString(0));
+                String t = now.optString("text");
+                still = t.equals(before) && t.length() > 60 ? still + 1 : 0;
+                before = t;
+                if (still >= 2 && !now.optString("ready").equals("loading")) break;
+            } catch (JSONException ignored) {}
+        }
+        if (now == null || now.optString("url").startsWith("about:") || now.optString("url").startsWith("chrome-error:")) throw new IOException("nothing loaded");
+        last = now;
+        Page p = new Page(now.optJSONArray("pictures"));
+        p.title = now.optString("title"); p.url = now.optString("url");
+        p.text = now.optString("text") + "\n\nThings to press:\n" + now.optString("things");
+        return p;
+    }
+
+    Page open(String url) throws IOException {
+        String u = Web.secure(url.matches("(?i)https?://.*") ? url : "https://" + url);
+        Web.check(u);
+        if (web == null) web = main(this::make, 8000);
+        if (web == null) throw new IOException("the browser did not start");
+        main(() -> { web.loadUrl(u); return 1; }, 3000);
+        return settle(16000);
+    }
+
+    private String label(int n) {
+        for (String l : last == null ? new String[0] : last.optString("things").split("\n")) if (l.startsWith(n + " ")) return l.substring(String.valueOf(n).length() + 1);
+        return null;
+    }
+
+    Page click(int n) throws IOException {
+        String l = label(n);
+        if (l == null) throw new IOException("there is no thing number " + n);
+        if (Guard.spendsMoney(l, null, false) || Guard.riskyLabel(l)) throw new IOException("not allowed in the background: “" + Screen.cut(l, 40) + "”. Only the owner does that");
+        js("(function(){var e=document.querySelector('[data-ishara=\"" + n + "\"]');if(e){e.scrollIntoView({block:'center'});if(e.target=='_blank')e.target='_self';e.click()}})()");
+        return settle(9000);
+    }
+
+    Page type(int n, String text, boolean submit) throws IOException {
+        String l = label(n);
+        if (l == null) throw new IOException("there is no box number " + n);
+        String kind = js("(function(){var e=document.querySelector('[data-ishara=\"" + n + "\"]');return e?(e.type||'')+' '+(e.name||'')+' '+(e.autocomplete||''):''})()");
+        if (kind.contains("password") || kind.contains("tel") || kind.contains("cc-") || kind.contains("one-time") || Guard.isPrivateField(l, kind)) throw new IOException("not allowed: this box is private");
+        js("(function(){var e=document.querySelector('[data-ishara=\"" + n + "\"]');if(!e)return;e.focus();var d=Object.getOwnPropertyDescriptor(e.tagName=='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value');"
+                + "d.set.call(e," + JSONObject.quote(text) + ");e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));"
+                + (submit ? "['keydown','keypress','keyup'].forEach(function(k){e.dispatchEvent(new KeyboardEvent(k,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}))});if(e.form){if(e.form.requestSubmit)e.form.requestSubmit();else e.form.submit()}" : "") + "})()");
+        return settle(submit ? 12000 : 4000);
+    }
+
+    Page scroll() throws IOException { js("window.scrollBy(0,innerHeight*1.6)"); return settle(4000); }
+
+    /** A picture of what the page looks like now. */
+    boolean shot(File to) {
+        if (web == null) return false;
+        Bitmap b = main(() -> { Bitmap x = Bitmap.createBitmap(W, H * 3 / 5, Bitmap.Config.ARGB_8888); Canvas v = new Canvas(x); v.drawColor(0xFFFFFFFF); v.translate(-web.getScrollX(), -web.getScrollY()); web.draw(v); return x; }, 5000);
+        if (b == null) return false;
+        try (FileOutputStream o = new FileOutputStream(to)) { return Bitmap.createScaledBitmap(b, 800, 800 * b.getHeight() / b.getWidth(), true).compress(Bitmap.CompressFormat.JPEG, 80, o); }
+        catch (IOException e) { return false; }
+    }
+
+    void close() { MAIN.post(() -> { if (web != null) { web.stopLoading(); web.destroy(); web = null; } }); }
+}

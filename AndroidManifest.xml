@@ -40,6 +40,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".ReportActivity" android:exported="false" android:launchMode="singleTop" android:label="Aladin's report" android:taskAffinity="com.yesvarun.ishara.team"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density" />
         <receiver android:name=".TeamNotes$Stop" android:exported="false" />
         <service android:name=".IsharaService" android:exported="false"
             android:label="@string/app_name"

@@ -127,6 +127,14 @@ final class Store {
     boolean split() { return p.getBoolean("split", true); }
     void split(boolean b) { p.edit().putBoolean("split", b).apply(); }
 
+    /** How Aladin writes, how a finished order sounds, and whether he goes deep. */
+    int tone() { return p.getInt("tone", 0); }
+    void tone(int i) { p.edit().putInt("tone", i).apply(); }
+    int sound() { return p.getInt("sound", 0); }
+    void sound(int i) { p.edit().putInt("sound", i).apply(); }
+    boolean deepWork() { return p.getBoolean("deep_work", true); }
+    void deepWork(boolean b) { p.edit().putBoolean("deep_work", b).apply(); }
+
     /** "Hello Ishara": 0 not asked yet, 1 yes, 2 no. */
     int wake() { return p.getInt("wake", 0); }
     void wake(int v) { p.edit().putInt("wake", v).apply(); }

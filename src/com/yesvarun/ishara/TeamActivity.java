@@ -34,9 +34,12 @@ import java.util.Locale;
 public final class TeamActivity extends Activity {
     private static final int GOLD = 0xFFFFC24B, GOLD_INK = 0xFF3A2600;
     private static final int[] COLORS = {0xFF2F6FDB, 0xFFB5432E, 0xFF1F7F6B, 0xFF7A4BC2, 0xFFA6621B, 0xFF2D7D9A, 0xFFB03A72, 0xFF56702A};
-    private static final String[] TRY = {"5 ਕਿਲੋ ਆਟੇ ਦਾ ਰੇਟ ਤਿੰਨ ਥਾਵਾਂ ਤੋਂ ਪਤਾ ਕਰੋ", "Plan a one-day trip from Rampura Phul to Amritsar by car", "Today's Punjab news, and the weather for tomorrow, in Punjabi"};
+    private static final String[] TRY = {"Which phone under ₹20,000 should I buy? Compare the best three", "Plan a one-day trip from Rampura Phul to Amritsar by car", "ਅੱਜ ਪੰਜਾਬ ਦੀਆਂ ਵੱਡੀਆਂ ਖ਼ਬਰਾਂ ਤੇ ਕੱਲ੍ਹ ਦਾ ਮੌਸਮ, ਪੰਜਾਬੀ ਵਿੱਚ"};
 
     private Team team;
+    private static final long APPS = -1;
+    private Store store;
+    private Button tone, depth;
     private LinearLayout page;
     private ScrollView scroll;
     private EditText box;
@@ -52,6 +55,8 @@ public final class TeamActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         team = Team.get(this);
+        store = new Store(this);
+        team.getReady();
         ink = getColor(R.color.ink); soft = getColor(R.color.soft); accent = getColor(R.color.accent); good = getColor(R.color.good);
         LinearLayout all = new LinearLayout(this);
         all.setOrientation(LinearLayout.VERTICAL);
@@ -86,6 +91,17 @@ public final class TeamActivity extends Activity {
     // ---- giving orders ----------------------------------------------------------------------
 
     private View composer() {
+        LinearLayout both = new LinearLayout(this);
+        both.setOrientation(LinearLayout.VERTICAL);
+        both.setBackgroundColor(getColor(R.color.card));
+        LinearLayout how = new LinearLayout(this);
+        how.setPadding(px(14), px(10), px(14), 0);
+        tone = small("", v -> pick("Tone of the report", Tone.NAMES, store.tone(), i -> { store.tone(i); options(); }));
+        depth = small("", v -> { store.deepWork(!store.deepWork()); options(); });
+        how.addView(tone, share(0));
+        how.addView(depth, share(8));
+        both.addView(how);
+        options();
         LinearLayout l = new LinearLayout(this);
         l.setGravity(Gravity.BOTTOM);
         l.setPadding(px(14), px(10), px(14), px(12));
@@ -107,7 +123,30 @@ public final class TeamActivity extends Activity {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(px(52), px(52));
         p.leftMargin = px(10);
         l.addView(go, p);
-        return l;
+        both.addView(l);
+        return both;
+    }
+
+    private void options() {
+        tone.setText("Tone: " + Tone.NAMES[store.tone()]);
+        depth.setText(store.deepWork() ? "Go deep" : "Quick");
+    }
+
+    private void pick(String title, String[] names, int now, java.util.function.IntConsumer then) {
+        new AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(names, now, (d, i) -> { then.accept(i); d.dismiss(); }).show();
+    }
+
+    private void sounds() {
+        pick("Sound of a finished order", Tone.SOUNDS, store.sound(), i -> {
+            store.sound(i);
+            int raw = Tone.raw(i == 0 ? 1 : i);
+            if (raw != 0) { android.media.MediaPlayer p = android.media.MediaPlayer.create(this, raw); if (p != null) { p.setOnCompletionListener(android.media.MediaPlayer::release); p.start(); } }
+        });
+    }
+
+    private void open(Team.Order o) {
+        if (o.report != null && o.state != Team.WORKING) startActivity(new Intent(this, ReportActivity.class).putExtra("id", o.id));
+        else { open = o.id; build(true); }
     }
 
     private void give(String text) {
@@ -131,6 +170,7 @@ public final class TeamActivity extends Activity {
         int at = scroll.getScrollY();
         boolean low = page.getHeight() - scroll.getHeight() - at < px(60);
         page.removeAllViews();
+        if (open == APPS) { apps(); scroll.post(() -> scroll.scrollTo(0, fresh ? 0 : at)); return; }
         Team.Order o = open == 0 ? null : team.order(open);
         if (o == null) { open = 0; list(); } else thread(o);
         scroll.post(() -> scroll.scrollTo(0, fresh ? 0 : open != 0 && low && at > 0 ? page.getHeight() : at));
@@ -141,9 +181,13 @@ public final class TeamActivity extends Activity {
         int busy = 0;
         for (Team.Order o : team.orders()) if (o.state == Team.WORKING) for (Team.Helper h : o.helpers) if (!h.over()) busy++;
         page.addView(text(busy == 0 ? "Ready for orders" : busy == 1 ? "1 helper at work" : busy + " helpers at work", 16, busy == 0 ? soft : good, false), below(2));
+        LinearLayout more = new LinearLayout(this);
+        more.addView(small("Apps he knows", v -> { open = APPS; build(true); }), share(0));
+        more.addView(small("Sound", v -> sounds()), share(8));
+        page.addView(more, below(14));
         if (team.orders().isEmpty()) {
             LinearLayout c = card();
-            c.addView(text("Say what you want done. Aladin splits it, his helpers work at the same time, and you get a message when it is ready. You can give several orders.", 16, ink, false));
+            c.addView(text("Ask one simple, big thing. Aladin picks the right apps and websites, his helpers work at the same time, and you get one report with text, tables, charts and pictures.", 16, ink, false));
             for (String t : TRY) {
                 Button b = new Button(this);
                 b.setText(t); b.setAllCaps(false); b.setTextSize(16); b.setTextColor(ink); b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
@@ -155,7 +199,7 @@ public final class TeamActivity extends Activity {
         }
         for (Team.Order o : team.orders()) {
             LinearLayout c = card();
-            c.setOnClickListener(v -> { open = o.id; build(true); });
+            c.setOnClickListener(v -> open(o));
             LinearLayout top = new LinearLayout(this);
             TextView t = text(o.title, 19, ink, true);
             t.setMaxLines(2); t.setEllipsize(TextUtils.TruncateAt.END);
@@ -164,13 +208,44 @@ public final class TeamActivity extends Activity {
             c.addView(text(o.now() + "  ·  " + when(o.id), 14, o.state == Team.WORKING ? accent : o.state == Team.DONE ? good : soft, o.state != Team.STOPPED), below(2));
             if (o.state == Team.WORKING) for (Team.Helper h : o.helpers) c.addView(helper(h, false), below(12));
             else {
-                if (!o.result.isEmpty()) { TextView r = text(o.result, 16, ink, false); r.setMaxLines(5); r.setEllipsize(TextUtils.TruncateAt.END); c.addView(r, below(10)); }
+                if (!o.result.isEmpty()) { TextView r = text(o.report == null ? o.result : o.report.optString("headline") + "\n" + o.brief, 16, ink, false); r.setMaxLines(5); r.setEllipsize(TextUtils.TruncateAt.END); c.addView(r, below(10)); }
                 if (!o.helpers.isEmpty()) {
                     StringBuilder n = new StringBuilder();
                     for (Team.Helper h : o.helpers) n.append(n.length() == 0 ? "" : ", ").append(h.name);
                     c.addView(text(n.toString(), 14, soft, false), below(8));
                 }
             }
+        }
+    }
+
+    /** What Aladin has learned about the apps on this phone. */
+    private void apps() {
+        TextView back = text("‹  All orders", 16, accent, true);
+        back.setPadding(0, px(6), px(20), px(10));
+        back.setOnClickListener(v -> { open = 0; build(true); });
+        page.addView(back, new LinearLayout.LayoutParams(-2, -2));
+        page.addView(text("Apps Aladin knows", 26, ink, true));
+        java.util.List<AppBook.App> l = team.book().all();
+        page.addView(text(l.isEmpty() ? "He studies them with your first order, or when a new app comes." : "He picks from these. Tap one to leave it out or bring it back. Private apps are never here.", 16, soft, false), below(4));
+        String kind = "";
+        LinearLayout c = null;
+        for (AppBook.App a : l) {
+            if (!a.kind.equals(kind)) { kind = a.kind; c = card(); c.addView(text(kind.equals("ai") ? "AI" : kind.substring(0, 1).toUpperCase(Locale.ROOT) + kind.substring(1), 19, ink, true)); }
+            LinearLayout r = new LinearLayout(this);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            android.widget.ImageView i = new android.widget.ImageView(this);
+            try { i.setImageDrawable(getPackageManager().getApplicationIcon(a.pkg)); } catch (PackageManager.NameNotFoundException ignored) {}
+            r.addView(i, new LinearLayout.LayoutParams(px(38), px(38)));
+            LinearLayout w = new LinearLayout(this);
+            w.setOrientation(LinearLayout.VERTICAL);
+            w.addView(text(a.name + (a.off ? "  (left out)" : ""), 16, a.off ? soft : ink, true));
+            w.addView(text(a.good + (a.worked > 0 ? "\nWorked " + a.worked + (a.worked == 1 ? " time" : " times") : "") + (a.failed > a.worked ? "\nOften failed" : ""), 14, soft, false));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
+            p.leftMargin = px(12);
+            r.addView(w, p);
+            r.setAlpha(a.off ? 0.6f : 1);
+            r.setOnClickListener(v -> { team.book().off(a.pkg, !a.off); build(false); });
+            c.addView(r, below(14));
         }
     }
 
@@ -190,7 +265,14 @@ public final class TeamActivity extends Activity {
             r.setAutoLinkMask(0);
             Linkify.addLinks(r, Linkify.WEB_URLS);
             r.setLinkTextColor(accent);
+            if (o.report != null) { r.setMaxLines(6); r.setEllipsize(TextUtils.TruncateAt.END); }
             c.addView(r, below(10));
+            if (o.report != null) {
+                Button see = small("See the report", v -> open(o));
+                see.setBackgroundResource(R.drawable.btn); see.setTextColor(getColor(R.color.on_accent));
+                LinearLayout.LayoutParams sp = below(12); sp.height = px(50);
+                c.addView(see, sp);
+            }
             LinearLayout b = new LinearLayout(this);
             b.addView(small("Copy", v -> { getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText(o.title, o.result)); Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show(); }), share(0));
             b.addView(small("Share", v -> startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, o.result), null))), share(8));
@@ -199,7 +281,7 @@ public final class TeamActivity extends Activity {
         LinearLayout b = new LinearLayout(this);
         if (o.state == Team.WORKING) b.addView(small("Stop", v -> team.stop(o)), share(0));
         else {
-            b.addView(small("Again", v -> { open = team.take(o.text).id; build(true); }), share(0));
+            b.addView(small("Again", v -> { open = team.take(o.text, o.tone, o.deep).id; build(true); }), share(0));
             b.addView(small("Delete", v -> { team.remove(o); open = 0; build(true); }), share(8));
         }
         page.addView(b, below(14));
@@ -240,7 +322,7 @@ public final class TeamActivity extends Activity {
         r.addView(face(h.name, 38));
         LinearLayout w = new LinearLayout(this);
         w.setOrientation(LinearLayout.VERTICAL);
-        w.addView(text(h.title(), 16, ink, true));
+        w.addView(text(h.title() + (h.app.isEmpty() ? "" : " in " + h.app), 16, ink, true));
         String now = h.state == Team.DONE ? "✓  handed in" : h.now.isEmpty() ? "waiting" : h.now;
         TextView n = text(now, 14, h.state == Team.DONE ? good : soft, false);
         n.setSingleLine(!full); n.setEllipsize(TextUtils.TruncateAt.END);

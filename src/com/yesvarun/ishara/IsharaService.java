@@ -60,6 +60,7 @@ public final class IsharaService extends AccessibilityService {
         live = this;
         wakeChanged();
         main.postDelayed(this::offerWake, 4000);
+        main.postDelayed(() -> { if (live == this) Team.get(this).getReady(); }, 15000);
         overlay.showBubble(store.bubble());
         Log.i("Ishara", "service on");
     }

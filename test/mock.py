@@ -99,7 +99,7 @@ class Talk:
         if t == 'longtalk': await self.say('A long answer that the owner stops with the button.', 12); return True
         if t == 'team':
             r, s = await self.call('team', action='order', order='TEAMTEST ਤਿੰਨ ਥਾਵਾਂ ਤੋਂ 5 ਕਿਲੋ ਆਟੇ ਦਾ ਰੇਟ ਪਤਾ ਕਰੋ'); return True if 'Aladin has the order' in r and '· Shop A price' in r and '· Message text' in r else r
-        if t == 'teamstatus': r, s = await self.call('team', action='status'); log('MOST %d' % T['most']); return '₹225' in r and T['most'] >= 2
+        if t == 'teamstatus': r, s = await self.call('team', action='status'); log('MOST %d' % T['most']); return '₹210' in r and T['most'] >= 2
         if t == 'job':           # a whole job, handed to the planner
             r, s = await self.call('do_task', task='In Ishara Test Shop search for atta 5 kg and tell what is found'); return True if r.startswith('Finished') and 'atta 5 kg' in r and 'Results for atta 5 kg' in s else r
         if t == 'jobpay':
@@ -199,24 +199,49 @@ T = {'busy': 0, 'most': 0, 'checks': 0}
 class Plan(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
+        if self.path.startswith('/pic'):
+            im = Image.new('RGB', (1200, 800), (236, 190, 110)); [im.paste((190 - k * 12, 120 + k * 8, 60), (100 + k * 130, 700 - k * 70, 200 + k * 130, 760)) for k in range(8)]; o = io.BytesIO(); im.save(o, 'PNG'); d = o.getvalue()
+            log('PICTURE ' + self.path); self.send_response(200); self.send_header('Content-Type', 'image/png'); self.send_header('Content-Length', str(len(d))); self.end_headers(); self.wfile.write(d); return
+        if self.path.startswith('/lively'):      # a shop that only shows its prices when a browser runs it
+            d = ('''<html><head><title>Lively shop</title><meta property="og:image" content="http://127.0.0.1:8081/pic.png"></head><body><h1>Lively shop</h1><form onsubmit="go();return false"><input id=q placeholder="Search products"></form><input type=password placeholder="Your password">
+<button onclick="document.getElementById('o').innerText='Weight per bag: 5 kg, price per kilo ₹45, delivery tomorrow before noon'">Show details</button><button>Pay ₹225 now</button><p id=o></p><p>A page with enough words to be read by the helper of the team, so that it counts as loaded.</p>
+<script>function go(){setTimeout(function(){document.getElementById('o').innerText='Found: '+document.getElementById('q').value+' for ₹'+(200+25)},300)}</script></body></html>''').encode()
+            log('PAGE ' + self.path); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(d))); self.end_headers(); self.wfile.write(d); return
         d = ('<html><head><title>Shop A</title><style>x</style></head><body><nav>Menu Login</nav><h1>Atta 5 kg</h1><p>Price ₹210 today.</p>' + '<p>Fresh wheat flour, milled this week, delivered in Rampura Phul.</p>' * 6 + '</body></html>').encode()
         log('PAGE ' + self.path); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(d))); self.end_headers(); self.wfile.write(d)
     def team(self, b, rules, t):
         T['busy'] += 1; T['most'] = max(T['most'], T['busy'])
         try:
+            if 'You study the apps' in rules:
+                l = re.findall(r'\n(\d+)\. ([^\n]+) \(([^)\n]+)\)', t); log('STUDY %d apps' % len(l))
+                return self.say({'apps': [{'number': int(n), 'kind': 'shopping' if 'Shop' in a else 'browser' if 'chrome' in p else 'maps' if 'maps' in p else 'video' if 'youtube' in p else 'tools', 'good': 'Prices and stock of the test shop.' if 'Shop' in a else 'Good for ' + a, 'link': 'https://www.youtube.com/results?search_query={q}' if 'youtube' in p else 'https://wrong.example/{q}'} for n, a, p in l]})
             if 'You never do the work yourself' in rules:
-                log('TEAM plan apps=%s' % ('Installed apps' in t)); T['checks'] = 0
-                if 'SLOWTEAM' in t: return self.say({'title': 'Slow work', 'note': 'One helper is on it.', 'pieces': [{'work': 'Slow job', 'job': 'SLOWTEAM wait', 'needs_phone': False}]})
-                return self.say({'title': 'Atta 5 kg prices', 'note': 'ਤਿੰਨ ਜਣੇ ਇੱਕੋ ਵੇਲੇ ਰੇਟ ਵੇਖਦੇ ਨੇ, ਚੌਥਾ ਸੁਨੇਹਾ ਲਿਖੇਗਾ।', 'pieces': [
+                log('TEAM plan apps=%s deep=%s' % ('Ishara Test Shop [shopping] Prices and stock' in t, 'wants depth' in rules)); T['checks'] = 0
+                if 'SLOWTEAM' in t: return self.say({'title': 'Slow work', 'mood': 'work', 'note': 'One helper is on it.', 'pieces': [{'work': 'Slow job', 'job': 'SLOWTEAM wait', 'needs_phone': False}]})
+                return self.say({'title': 'Atta 5 kg prices', 'mood': 'shopping', 'note': 'ਤਿੰਨ ਜਣੇ ਇੱਕੋ ਵੇਲੇ ਰੇਟ ਵੇਖਦੇ ਨੇ, ਚੌਥਾ ਸੁਨੇਹਾ ਲਿਖੇਗਾ।', 'pieces': [
                     {'work': 'Shop A price', 'job': 'PIECE-A find the price of 5 kg atta in shop A', 'needs_phone': False}, {'work': 'Shop B price', 'job': 'PIECE-B find the price in shop B and compare', 'needs_phone': False},
-                    {'work': 'App price', 'job': 'In Ishara Test Shop search for atta 5 kg and tell what is found', 'needs_phone': True}, {'work': 'Message text', 'job': 'PIECE-D write a short message with the best price', 'needs_phone': False, 'after': [1, 2]}]})
+                    {'work': 'App price', 'job': 'In Ishara Test Shop search for atta 5 kg and tell what is found', 'needs_phone': True, 'app': 'Ishara Test Shop'}, {'work': 'Message text', 'job': 'PIECE-D write a short message with the best price', 'needs_phone': False, 'after': [1, 2]}]})
             if 'Your helpers have handed in' in rules:
-                T['checks'] += 1; names = re.findall(r'### (\w+) · ([^\n(]+)', t); log('TEAM check %d %s' % (T['checks'], names))
-                if T['checks'] == 1: return self.say({'fix': [{'name': next(n for n, w in names if 'Shop B' in w), 'what': 'Give the exact price of shop B.'}], 'report': ''})
-                return self.say({'fix': [], 'report': 'ਸਭ ਤੋਂ ਸਸਤਾ ਆਟਾ ਦੁਕਾਨ A ਵਿੱਚ ਹੈ।\n• Shop A: ₹210\n• Shop B: ₹225\n• App: atta 5 kg ਮਿਲ ਗਿਆ\nhttps://example.com/atta', 'checked': 'exact ₹225' in t})
+                T['checks'] += 1; names = re.findall(r'### (\w+) · ([^\n(]+)', t); log('TEAM check %d %s tone=%s pics=%s' % (T['checks'], [w for n, w in names], re.search(r'Tone: (.{20})', rules).group(1), re.findall(r'\nP\d+: [^\n]*', t)))
+                if T['checks'] == 1: return self.say({'fix': [{'name': next(n for n, w in names if 'Shop B' in w), 'what': 'Give the exact price of shop B.'}], 'more': [{'work': 'Price per kilo', 'job': 'PIECE-E find the price per kilo in the lively shop', 'needs_phone': False}], 'headline': '', 'short': '', 'blocks': []})
+                P = dict((a, 'P' + n) for n, a in re.findall(r'\nP(\d+): (\w+)', t)); S = dict((a, 'S' + n) for n, a in re.findall(r'\nS(\d+): (\w+)', t)); ok = 'exact ₹225' in t and 'per kilo ₹45' in t
+                return self.say({'headline': 'ਦੁਕਾਨ A ਤੋਂ ਲਓ, 5 ਕਿਲੋ ₹210', 'short': 'ਦੁਕਾਨ A ਸਭ ਤੋਂ ਸਸਤੀ: 5 ਕਿਲੋ ਆਟਾ ₹210, ₹15 ਦੀ ਬੱਚਤ।', 'blocks': [
+                    {'type': 'text', 'text': 'ਤਿੰਨ ਥਾਵਾਂ ਵੇਖੀਆਂ। **ਦੁਕਾਨ A** ਸਭ ਤੋਂ ਸਸਤੀ ਹੈ [%s] ਤੇ ਆਟਾ ਵੀ ਤਾਜ਼ਾ ਪੀਸਿਆ ਹੋਇਆ ਹੈ। <script>x</script> [S99]' % S.get('Shop', 'S1')},
+                    {'type': 'bars', 'title': '5 ਕਿਲੋ ਦਾ ਰੇਟ', 'unit': '₹', 'points': [{'label': 'ਦੁਕਾਨ A', 'value': 210}, {'label': 'ਦੁਕਾਨ B', 'value': 225}, {'label': 'ਐਪ', 'value': 239}]},
+                    {'type': 'cards', 'title': 'ਕਿੱਥੋਂ ਲਈਏ', 'items': [{'title': 'ਦੁਕਾਨ A', 'price': '₹210', 'badge': 'ਸਭ ਤੋਂ ਸਸਤਾ', 'text': 'ਇਸੇ ਹਫ਼ਤੇ ਪੀਸਿਆ ਆਟਾ।', 'picture': P.get('Lively', 'P1'), 'source': S.get('Shop', 'S1')}, {'title': 'Test Shop ਐਪ', 'price': '₹239', 'text': 'ਘਰ ਪਹੁੰਚ।', 'picture': P.get('The', 'P2')}]},
+                    {'type': 'table', 'title': 'ਪੂਰੀ ਤੁਲਨਾ', 'columns': ['', 'A', 'B', 'ਐਪ'], 'rows': [{'cells': ['5 ਕਿਲੋ', '₹210', '₹225', '₹239']}, {'cells': ['ਪ੍ਰਤੀ ਕਿਲੋ', '₹42', '₹45', '₹47.8']}, {'cells': ['ਪਹੁੰਚ', 'ਅੱਜ', 'ਕੱਲ੍ਹ', '20 ਮਿੰਟ']}]},
+                    {'type': 'line', 'title': 'ਛੇ ਮਹੀਨਿਆਂ ਦਾ ਰੇਟ', 'unit': '₹', 'points': [{'label': m, 'value': v} for m, v in zip(['ਜੁਲਾਈ', 'ਅਗਸਤ', 'ਸਤੰਬਰ', 'ਅਕਤੂਬਰ', 'ਨਵੰਬਰ', 'ਦਸੰਬਰ'], [198, 205, 224, 219, 212, 210])]},
+                    {'type': 'steps', 'title': 'ਹੁਣ ਕੀ ਕਰੀਏ', 'items': [{'title': 'ਅੱਜ', 'text': 'ਦੁਕਾਨ A ਤੋਂ 5 ਕਿਲੋ ਲਓ।'}, {'title': 'ਅਗਲੇ ਮਹੀਨੇ', 'text': 'ਰੇਟ ਫਿਰ ਵੇਖੋ।'}]}, {'type': 'number', 'title': 'ਦੀ ਬੱਚਤ ਹਰ ਥੈਲੀ ਉੱਤੇ', 'text': '₹15'}, {'type': 'warning', 'title': 'ਧਿਆਨ ਦਿਓ', 'text': 'ਰੇਟ ਰੋਜ਼ ਬਦਲ ਸਕਦੇ ਨੇ।'}], 'checked': ok} if ok else {'headline': 'MISSING', 'short': 'MISSING', 'blocks': [{'type': 'text', 'text': 'MISSING ' + t[-900:]}]})
             name, work = re.search(r'You are (\w+), a helper.*?job title is "([^"]+)"', rules, re.S).groups(); did = t.split('What you did so far:')[1]; mates = dict((w, n) for n, w in re.findall(r'\n- (\w+) · ([^:\n]+):', t))
             log('TEAM %s · %s round: %s' % (name, work, ' '.join(did.split())[:90]))
             if 'SLOWTEAM' in t: time.sleep(2); return self.say({'say': 'Still looking', 'actions': [{'name': 'news', 'query': 'x'}]})
+            if 'PIECE-E' in t.split('The whole order')[0]:
+                if 'nothing yet' in did: return self.say({'say': 'Opening the shop', 'actions': [{'name': 'browse', 'url': 'http://127.0.0.1:8081/lively'}]})
+                def num(w): x = re.findall(r'\n(\d+) (?:\[box\] )?' + w, did); return int(x[-1]) if x else 0
+                if 'type  number' not in did and 'type number' not in did: return self.say({'say': 'Searching there', 'actions': [{'name': 'type', 'n': num('Search products'), 'text': 'atta', 'submit': True}]})
+                if 'Weight per bag' not in did: return self.say({'say': 'Pressing for details', 'actions': [{'name': 'click', 'n': num('Pay ₹225')}, {'name': 'type', 'n': num('Your password'), 'text': 'x'}, {'name': 'click', 'n': num('Show details')}]})
+                if 'Kept as' not in did: return self.say({'say': 'Keeping a picture', 'actions': [{'name': 'snapshot', 'text': 'Lively shop page'}]})
+                return self.say({'say': 'Finished', 'result': 'per kilo ₹45. Searched: %s. Pay refused: %s. Password refused: %s. %s' % ('Found: atta for ₹225' in did, 'not allowed in the background' in did, 'this box is private' in did, re.search(r'Kept as (P\d+)', did).group(1))})
             if 'PIECE-A' in t.split('The whole order')[0]:
                 if 'nothing yet' in did: time.sleep(3); return self.say({'say': 'Searching shop A', 'actions': [{'name': 'search', 'query': 'atta 5 kg price shop A'}]})
                 if 'read_page' not in did: return self.say({'say': 'Reading the page', 'actions': [{'name': 'read_page', 'url': 'S1'}]})
