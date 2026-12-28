@@ -251,6 +251,14 @@ ok "Aladin checks the list of facts" 'grep -q "^TEAM must True" results.txt'
 adb shell am start -W -n $P/.TeamActivity --ez form true --ez next true >/dev/null; sleep 4; shot 48-next; set -- $(at PICK); adb shell input tap $1 $2; sleep 1; shot 49-next2; set -- $(at GO); adb shell input tap $1 $2
 saw "LASTSTEP known" 0 200; log | grep "LASTSTEP" | tail -1 | cut -c1-200; sleep 1; adb shell am start -W -n $P/.TeamActivity --ez list true >/dev/null; sleep 2; shot 50-list; adb shell input tap 400 900; sleep 3; shot 51-last
 ok "the chosen things are brought to the last step, with all that is known" 'log | grep -q "LASTSTEP known=True picked=True source=True"'
+# a whole book: planned, researched, written by Gemini and Qwen, checked by somebody else, and finished later when a chapter failed
+adb shell am start -W -n $P/.TeamActivity --es qwen gsk_test --es order "BOOKTEAM_write_a_200_page_guide" >/dev/null; saw "^book 3 chapters" 0 700; log | grep "^book \|is ready:" | cut -c1-200; grep "^BOOK\|^QWEN" results.txt | sort | uniq -c
+ok "a book is planned, researched and written, chapter by chapter" 'log | grep -q "^book 3 chapters.* of 4" && grep -q "^BOOK writes notes=True many=True" results.txt'
+ok "Qwen writes a part with its own key" 'grep -q "^QWEN qwen/qwen3.8-27b key=True effort=none" results.txt'
+sleep 2; adb shell am start -W -n $P/.TeamActivity --ez list true >/dev/null; sleep 2; shot 60-booklist; curl -s http://127.0.0.1:8081/unfail; adb shell am start -W -n $P/.TeamActivity --ez goon true >/dev/null
+ok "missing chapters are written later, the others stay" 'saw "^book 4 chapters.* of 4" 0 400 && [ "$(log | grep -c "is ready:")" = 4 ]'
+adb shell "run-as $P sh -c 'cat files/team/*/chapter*.md'" > book.txt; ok "another helper corrected the facts" '! grep -q "₹999" book.txt && grep -q "₹210 ਹੈ" book.txt && ! grep -q "hidden" book.txt'
+sleep 1; adb shell am start -W -n $P/.TeamActivity --ez list true >/dev/null; sleep 2; shot 61-bookdone; adb shell input tap 400 1000; sleep 4; shot 62-book1; for k in 2 3 4 5; do adb shell input swipe 540 1900 540 500 500; sleep 1.5; shot 62-book$k; done
 for i in $(seq 1 45); do [ "$(grep "Slow job round" results.txt | awk "{print \$2}" | sort -u | wc -l)" -ge 2 ] && break; sleep 2; done      # the free limit a minute may be used up by now
 ok "two orders at once" '[ "$(grep "Slow job round" results.txt | awk "{print \$2}" | sort -u | wc -l)" = 2 ]'
 adb shell "run-as $P kill -9 $(adb shell pidof $P | tr -d '\r')"; sleep 8; adb shell am start -W -n $P/.TeamActivity --ez list true >/dev/null; sleep 3; shot 36-after

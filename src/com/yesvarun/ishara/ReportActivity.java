@@ -52,6 +52,7 @@ public final class ReportActivity extends Activity {
             @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) { finish(); return true; }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
+                if (u.toString().startsWith("about:blank#") || u.toString().startsWith("data:") && u.getFragment() != null) return false;      // a chapter of the same page
                 if ("https".equals(u.getScheme()) || "http".equals(u.getScheme())) try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (android.content.ActivityNotFoundException e) { Toast.makeText(ReportActivity.this, "No browser found", Toast.LENGTH_SHORT).show(); }
                 return true;
             }

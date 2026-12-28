@@ -215,6 +215,7 @@ class Plan(http.server.BaseHTTPRequestHandler):
             d = ('<html><head><title>Shop %d</title></head><body>%s</body></html>' % (n, body if n % 5 else '<div id=x></div><script>document.getElementById("x").innerHTML=%s</script>' % json.dumps(body))).encode()
             self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(d))); self.end_headers(); self.wfile.write(d); return
         if self.path == '/added': log('ADDED')
+        if self.path == '/unfail': T['heal'] = 1; self.send_response(200); self.send_header('Content-Length', '0'); self.end_headers(); return
         if self.path.startswith(('/member', '/account')):       # a shop with a login; prices for members, and the owner's own page
             ok = 'session=yes' in (self.headers.get('Cookie') or ''); log('MEMBER %s signed=%s' % (self.path, ok))
             body = ('<p>SECRET ORDER of the owner</p>' if self.path.startswith('/account') else '<p>Your member price is ₹199 today.</p><a href="/account/orders">My orders</a> <button onclick="fetch(\'/added\')">Add to cart</button> <button onclick="document.getElementById(\'o\').innerText=\'Weight 5 kg each\'">Show details</button><input name="comment" placeholder="Your comment"><p id=o></p>') if ok else '''<style>*{margin:0}input,button{display:block;box-sizing:border-box;width:100%;height:110px;font-size:20px}</style><form method=post action=/login><input type=text name=user placeholder="Email" autocomplete=username><input type=password name=pass placeholder="Password" autocomplete=current-password><button>Go</button></form>'''
@@ -236,6 +237,16 @@ class Plan(http.server.BaseHTTPRequestHandler):
             if 'You study the apps' in rules:
                 l = re.findall(r'\n(\d+)\. ([^\n]+) \(([^)\n]+)\)', t); log('STUDY %d apps' % len(l))
                 return self.say({'apps': [{'number': int(n), 'kind': 'shopping' if 'Shop' in a else 'browser' if 'chrome' in p else 'maps' if 'maps' in p else 'video' if 'youtube' in p else 'tools', 'good': 'Prices and stock of the test shop.' if 'Shop' in a else 'Good for ' + a, 'link': 'https://www.youtube.com/results?search_query={q}' if 'youtube' in p else 'https://wrong.example/{q}'} for n, a, p in l]})
+            if 'You plan the chapters of a book' in rules:
+                log('BOOK plan'); names = ['ਕਿੱਥੇ ਰਹੀਏ', 'ਗਲੀ ਦਾ ਖਾਣਾ', 'Festivals', 'ਅਣਜਾਣੀਆਂ ਥਾਵਾਂ']
+                return self.say({'title': 'ਅੰਮ੍ਰਿਤਸਰ ਦੀ ਪੂਰੀ ਗਾਈਡ', 'note': 'ਚਾਰ ਅਧਿਆਇ ਬਣਾ ਰਹੇ ਹਾਂ।', 'mood': 'travel', 'chapters': [{'title': n, 'about': 'atta price in shop ' + n, 'queries': ['atta 5 kg ' + str(i)], 'parts': ['ਪਹਿਲਾ', 'ਦੂਜਾ']} for i, n in enumerate(names)]})
+            if 'researcher in aladin' in rules.lower(): return self.say({'queries': [], 'urls': ['http://127.0.0.1:8081/many?n=%d' % i for i in range(1, 5)]})
+            if 'You write one part of a chapter' in rules:
+                if 'The chapter: Festivals' in t and not T.get('heal'): return self.out(500, {'error': {'message': 'broken'}})
+                log('BOOK writes notes=%s many=%s' % ('Price ₹210 today' in t, 'costs ₹' in t)); part = 'number 1' in t
+                return self.say({'text': '## ' + ('ਕਿੱਥੇ ਤੇ ਕਿੰਨੇ ਵਿੱਚ' if part else 'ਕੀ ਮੰਗਵਾਈਏ') + '\n\nਪੁਰਾਣੇ ਬਾਜ਼ਾਰ ਵਿੱਚ ਰੇਟ ₹999 ਹੈ [S1]. ' + 'ਸਵੇਰੇ ਅੱਠ ਵਜੇ ਤੋਂ ਪਹਿਲਾਂ ਜਾਓ, ਤਾਜ਼ਾ ਮਿਲਦਾ ਹੈ। ' * 12 + ('\n\n| ਥਾਂ | ਕੀ ਮੰਗਵਾਈਏ | ਰੇਟ |\n|---|---|---|\n| ਕੇਸਰ | ਦਾਲ ਮੱਖਣੀ | ₹210 |\n| ਭਰਾਵਾਂ | ਕੁਲਚਾ | ₹90 |\n\n- **ਪਹਿਲਾਂ** ਲੱਸੀ ਪੀਓ\n- ਫਿਰ ਕੁਲਚਾ\n\n1. ਸਵੇਰੇ ਦਰਬਾਰ ਸਾਹਿਬ\n2. ਫਿਰ ਬਾਜ਼ਾਰ' if part else '')})
+            if 'Compare a chapter with the notes' in rules: log('BOOK checks'); return self.say({'fixes': [{'wrong': 'ਰੇਟ ₹999 ਹੈ', 'right': 'ਰੇਟ ₹210 ਹੈ'}, {'wrong': 'not in it', 'right': 'x'}]})
+            if 'The book is written' in rules: log('BOOK closes chapters=%d' % t.count('\n### ')); return self.say({'headline': 'ਤਿੰਨ ਦਿਨ, ₹9,500', 'short': 'BOOKDONE', 'blocks': [{'type': 'number', 'title': 'ਦੋ ਜਣਿਆਂ ਦਾ ਖਰਚਾ', 'text': '₹9,500'}, {'type': 'points', 'title': 'ਸਭ ਤੋਂ ਵਧੀਆ', 'items': [{'title': 'ਕੁਲਚਾ', 'text': 'ਸਵੇਰੇ ਖਾਓ।'}]}]})
             if 'before your team starts, you ask' in rules.lower():
                 log('TEAM asks first'); 
                 if 'FORMTEAM' not in t: return self.say({'title': '', 'questions': []})
@@ -308,6 +319,9 @@ class Plan(http.server.BaseHTTPRequestHandler):
             return self.say({'say': 'Finished', 'result': 'Message: atta ₹210. Known: %s' % ('Shop A: ₹210' in t and 'Shop B' in t)})
         finally: T['busy'] -= 1
     def do_POST(self):
+        if self.path == '/openai/v1/chat/completions':
+            q = json.loads(self.rfile.read(int(self.headers['Content-Length']))); m = q['messages']; log('QWEN %s key=%s effort=%s chars=%d' % (q['model'], self.headers['Authorization'] == 'Bearer gsk_test', q.get('reasoning_effort'), len(m[0]['content']) + len(m[1]['content'])))
+            return self.out(200, {'choices': [{'finish_reason': 'stop', 'message': {'content': '<think>hidden</think>## ਕਵੇਨ ਦਾ ਹਿੱਸਾ\n\nWRITTENBYQWEN ' + 'ਇੱਥੇ ਸਵੇਰੇ ਜਲਦੀ ਪਹੁੰਚੋ, ਭੀੜ ਘੱਟ ਹੁੰਦੀ ਹੈ। ' * 30}}]})
         if self.path == '/login':
             q = self.rfile.read(int(self.headers['Content-Length'])).decode(); ok = 'user=varun-test' in q and 'pass=saved-77' in q; log('LOGIN ok=%s' % ok)
             self.send_response(303); self.send_header('Location', '/member'); self.send_header('Content-Length', '0')
