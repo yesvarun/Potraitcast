@@ -196,6 +196,7 @@ final class Overlay {
         float dx, dy, ox, oy;
         boolean moved;
         final Runnable hold = () -> { moved = true;
+            if (s.hush()) return;                                   // held while Ishara talks: be quiet and listen
             s.startActivity(new Intent(s, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); };
         @SuppressLint("ClickableViewAccessibility")
         @Override public boolean onTouch(View v, MotionEvent e) {

@@ -96,6 +96,10 @@ final class Store {
     String keyTail() { String k = apiKey(); return k.length() < 12 ? "" : "…" + k.substring(k.length() - 4); }
 
     /** How easily the owner can talk over Ishara: 0 easy, 1 normal, 2 hard. */
+    /** Keep the microphone open while Ishara talks on a loudspeaker. Off, because it then answers its own voice. */
+    boolean overSpeaker() { return p.getBoolean("over_speaker", false); }
+    void overSpeaker(boolean b) { p.edit().putBoolean("over_speaker", b).apply(); }
+
     int cutIn() { return p.getInt("cut_in", 1); }
     void cutIn(int v) { p.edit().putInt("cut_in", v).apply(); }
     double ease() { return new double[]{0.68, 0.85, 1.15}[Math.max(0, Math.min(2, cutIn()))]; }

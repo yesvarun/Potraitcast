@@ -62,7 +62,9 @@ final class Controls {
             case "blue_button": store.bubble(on); s.bubbleSetting(); return on ? "The blue button stays on the screen." : "The blue button hides when you are not listening. The Quick Settings tile still works.";
             case "words_on_screen": { int n = !on ? 0 : v.matches(".*(large|big|tv).*") ? 2 : 1; store.captionSize(n); return "Words are " + new String[]{"hidden", "small", "large"}[n] + "."; }
             case "lower_music": store.quietOthers(on); s.soundChanged(); return "Lowering music while listening is " + word(on) + ".";
-            case "talking_over": { int n = v.contains("easy") ? 0 : v.contains("hard") ? 2 : 1; store.cutIn(n); s.soundChanged(); return "Talking over Ishara is now " + new String[]{"easy", "normal", "hard"}[n] + "."; }
+            case "talking_over":
+                if (!on) { store.overSpeaker(false); return "On a speaker, Ishara now listens only when it has finished talking. Holding the blue button cuts in. With earphones they can always talk over it."; }
+                store.overSpeaker(true); { int n = v.contains("easy") ? 0 : v.contains("hard") ? 2 : 1; store.cutIn(n); s.soundChanged(); return "Talking over Ishara is now " + new String[]{"easy", "normal", "hard"}[n] + "."; }
             case "ask_before_sending":
                 if (on) { store.askMore(true); return "From now on every send, post, call and delete waits for the owner's Yes."; }
                 return confirm("Stop asking before sending or deleting?", () -> { store.askMore(false); s.tell("Done. Only money is asked about now."); });

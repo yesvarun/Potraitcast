@@ -123,6 +123,10 @@ adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 2; shot 12-reason; r
 
 # Typing where apps make it hard, learning, and Ishara's own switches
 adb shell input keyevent HOME; sleep 1; n=$(log | grep -c "^ready ms="); adb shell input tap $(at BUBBLE); saw "^ready ms=" $n 40; sleep 1
+adb shell am start -W -n $P/.MainActivity --ez fakeecho true >/dev/null; adb shell input keyevent HOME; sleep 1
+ok "on a speaker none of its own voice goes out, then it listens again" 'task selfecho'; grep "^ECHO" results.txt | tail -1
+adb shell am start -W -n $P/.MainActivity --ez fakeecho false >/dev/null; adb shell input keyevent HOME; sleep 1
+task longtalk; sleep 1; p=$(at BUBBLE); m=$(log | grep -c "^microphone open again"); adb shell input swipe $p $p 900; ok "holding the button hushes it, and it keeps listening" 'saw "^hushed by the owner" 0 5 && saw "^microphone open again" $m 10 && ! log | tail -4 | grep -q "talk over"'; sleep 1
 ok "does not answer its own echo, but does answer the owner" 'task echo'; adb shell input keyevent HOME; sleep 1
 ok "types in a search box that is only a picture" 'task shop'; shot 20-shop
 ok "types in a box that does not say it is one" 'task shopblind'

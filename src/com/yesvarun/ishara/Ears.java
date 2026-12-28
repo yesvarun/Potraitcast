@@ -112,16 +112,36 @@ final class Ears {
         }
     }
 
+    static volatile boolean fakeEcho;
+
+    private static boolean isEar(int type) {
+        return type == AudioDeviceInfo.TYPE_BLE_HEADSET || type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+                || type == AudioDeviceInfo.TYPE_WIRED_HEADSET || type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES || type == AudioDeviceInfo.TYPE_HEARING_AID;
+    }
+
+    /** How long the voice may still be heard after the last word, in ms. A TV is late, the phone's own speaker is not. */
+    private long tail(int delay) {
+        boolean phone = mouth.spot == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER;
+        long learned = delay < 0 ? 0 : delay * 32L + 350;
+        return phone ? Math.min(900, Math.max(500, learned)) : learned > 0 ? Math.max(500, learned) : 1300;
+    }
+
     private void stream(AudioRecord r) {
         short[] f = new short[FRAME];
         MicGate gate = new MicGate();
         byte[] silence = new byte[FRAME * 2];
         int count = 0, delay = -1;
+        long talked = 0;
+        boolean shut = false;
         boolean silenced = false;
         while (on && !again) {
             int n = r.read(f, 0, FRAME);
             if (n < 0) return;
             if (n < FRAME) continue;
+            if (BuildConfig.DEBUG && fakeEcho) {                 // test builds: a room that sends the voice straight back
+                double v = 300 + mouth.level() * 1.2;
+                for (int i = 0; i < FRAME; i++) f[i] = (short) ((Math.random() * 2 - 1) * v);
+            }
             double sum = 0;
             byte[] b = new byte[FRAME * 2];
             for (int i = 0; i < FRAME; i++) {
@@ -148,12 +168,26 @@ final class Ears {
             }
             gate.place(mouth.spot);
             if (SystemClock.elapsedRealtime() - askedAt > 250) { others = Mouth.others(am, mouth); askedAt = SystemClock.elapsedRealtime(); }
-            boolean other = others, before = gate.isOpen();
+            long now = SystemClock.elapsedRealtime();
+            if (mouth.isTalking()) talked = now;
+            boolean ear = isEar(mouth.spot) && !strict && !gate.hearsItself();
+            // On a loudspeaker the microphone is simply shut while Ishara talks and until the last sound has died away.
+            boolean closed = !ear && !store.overSpeaker() && now - talked < tail(gate.delay());
+            if (closed != shut) { shut = closed; Log.i("Ishara", closed ? "microphone shut while talking" : "microphone open again"); }
+            boolean other = others, before = gate.isOpen(), voice;
             boolean speech = gate.isActive() || other ? before : rms > Math.max(140, gate.noise() * 2.6);
-            gate.push(b, rms, mouth.level(), other, ease, strict, x -> { boost.apply(x, rms, speech); out.sound(x); });
+            boolean direct = !closed && !ear && !store.overSpeaker() && !other;
+            gate.push(b.clone(), rms, mouth.level(), other, ease, strict, closed || direct ? x -> { } : x -> { boost.apply(x, rms, speech); out.sound(x); });
+            if (closed) { out.sound(silence); voice = false; }
+            else if (direct) {
+                voice = rms > Math.max(140, gate.noise() * 2.6);
+                boost.apply(b, rms, voice);
+                out.sound(b);
+            } else {
+                if (gate.isOpen() != before) { Log.i("Ishara", (before ? "voice ends" : "voice over sound")); mouth.soft(gate.isOpen()); }
+                voice = gate.isActive() || other ? gate.isOpen() : speech;
+            }
             if (gate.delay() != delay) { delay = gate.delay(); Log.i("Ishara", "own voice comes back after ms=" + delay * 32); }
-            if (gate.isOpen() != before) { Log.i("Ishara", (before ? "voice ends" : "voice over sound")); mouth.soft(gate.isOpen()); }
-            boolean voice = gate.isActive() || other ? gate.isOpen() : speech;
             if (count % 3 == 0) out.level((float) Math.min(1, rms * boost.gain() / 5000), voice);
         }
     }

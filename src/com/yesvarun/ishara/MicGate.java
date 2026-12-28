@@ -58,7 +58,10 @@ final class MicGate {
     double noise() { return noise; }
     /** Ishara's voice is, or may still be, in the air. */
     boolean isActive() { return active; }
-    int delay() { return p.lag; }
+    /** How late the echo comes, in frames, or -1 while that is not sure. */
+    int delay() { return p.sure > 1 ? p.lag : -1; }
+    /** The voice clearly comes back into the microphone here, so this is no earphone. */
+    boolean hearsItself() { return p.sure > 2; }
 
     private double own(int back) { return at - 1 - back < 0 ? 0 : own[Math.floorMod(at - 1 - back, KEEP)]; }
     private double mic(int back) { return at - 1 - back < 0 ? 0 : mic[Math.floorMod(at - 1 - back, KEEP)]; }

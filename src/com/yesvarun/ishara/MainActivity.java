@@ -74,6 +74,7 @@ public final class MainActivity extends Activity {
         if (!BuildConfig.DEBUG || i == null) return;
         if (i.hasExtra("url")) store.debugUrl(i.getStringExtra("url"));
         if (i.hasExtra("key")) store.saveApiKey(i.getStringExtra("key"));
+        if (i.hasExtra("fakeecho")) Ears.fakeEcho = i.getBooleanExtra("fakeecho", false);
         if (i.hasExtra("deep")) store.deep(i.getBooleanExtra("deep", false));
         if (i.hasExtra("paid")) store.paid(i.getBooleanExtra("paid", false));
         if (i.hasExtra("ask_more")) store.askMore(i.getBooleanExtra("ask_more", false));
@@ -228,6 +229,8 @@ public final class MainActivity extends Activity {
         c.addView(t, height(10, 48));
         row(c, "Talking over Ishara", new String[]{"Easy", "Normal", "Hard"}[store.cutIn()], v -> pick("Talking over Ishara",
                 new String[]{"Easy: hears a quiet voice", "Normal", "Hard: if it interrupts itself"}, store.cutIn(), store::cutIn));
+        toggle(c, "Listen while it talks on a speaker", store.overSpeaker(), store::overSpeaker);
+        note(c, "Off is safer: on a speaker it can hear itself and answer its own voice. To cut in, hold the blue button. With earphones you can always talk over it.");
         toggle(c, "Lower songs and videos while listening", store.quietOthers(), store::quietOthers);
         row(c, "Words along the bottom", new String[]{"Off", "Small", "Large"}[store.captionSize()], v -> pick("Words along the bottom",
                 new String[]{"Off", "Small", "Large, for the TV"}, store.captionSize(), store::captionSize));

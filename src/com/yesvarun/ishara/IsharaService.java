@@ -122,6 +122,14 @@ public final class IsharaService extends AccessibilityService {
         while (SystemClock.uptimeMillis() - start < most && SystemClock.uptimeMillis() - lastChange < 160) Hands.nap(40);
     }
 
+    /** True when there was something to hush. */
+    boolean hush() {
+        Talk t = talk;
+        if (t == null || !t.mouth.isTalking()) return false;
+        t.quiet();
+        return true;
+    }
+
     boolean changedSince(long uptime) { return lastChange > uptime; }
 
     // ---- "Hello Ishara" ----------------------------------------------------------------------
@@ -279,8 +287,11 @@ public final class IsharaService extends AccessibilityService {
             else { overlay.caption("", true); eyes.again(); }
         }
         private volatile boolean ignoring, ignoreSeen;      // Gemini is answering Ishara's own echo
-        private volatile long ignoreFrom, spokeUntil;
+        private volatile long ignoreFrom, spokeUntil, skipFrom;       // skipFrom: the owner hushed this answer
         private int echoed;
+
+        /** The owner held the blue button: stop this answer and listen now. */
+        void quiet() { skipFrom = SystemClock.elapsedRealtime(); plan++; mouth.hush(); Log.i("Ishara", "hushed by the owner"); overlay.caption("Listening…", true); }
 
         private boolean ignore() {
             if (!ignoring) return false;
@@ -290,12 +301,15 @@ public final class IsharaService extends AccessibilityService {
 
         @Override public void audio(byte[] pcm) {
             if (!mine() || ignore()) return;
+            if (skipFrom > 0 && SystemClock.elapsedRealtime() - skipFrom < 8000) return;
+            skipFrom = 0;
             mouth.say(pcm);
             spokeUntil = Math.max(spokeUntil, SystemClock.elapsedRealtime()) + pcm.length / 48;
         }
         /** The owner spoke over Ishara, or gave a new instruction in the middle of a job. */
         @Override public void interrupted() {
             plan++;
+            skipFrom = 0;
             mouth.hush();
             spokeUntil = Math.min(spokeUntil, SystemClock.elapsedRealtime());
             newTurn = true;
@@ -303,6 +317,7 @@ public final class IsharaService extends AccessibilityService {
         }
         @Override public void turnDone() {
             newTurn = true;
+            skipFrom = 0;
             if (ignoring && ignoreSeen) { ignoring = false; heard.setLength(0); }
             if (mine() && SORRY.matcher(lastSpoken).find() && !lastSpoken.equals(sorry)) { sorry = lastSpoken; journal.note("Ishara said: " + Screen.cut(sorry, 140)); }
         }
@@ -422,6 +437,7 @@ public final class IsharaService extends AccessibilityService {
                 + (store.language() == 0 ? "" : "- ANSWER ONLY IN " + (store.language() == 1 ? "PUNJABI" : store.language() == 2 ? "HINDI" : "ENGLISH")
                         + ". The owner chose this. They may still speak Punjabi, Hindi or English to you, so understand all three, but every reply is in "
                         + TONGUES[store.language()] + ".\n")
+                + (store.overSpeaker() ? "" : "- While you talk through a loudspeaker the owner cannot be heard. So one short sentence at a time, then listen.\n")
                 + (store.video() ? "" : "- The owner has turned the screen video off. Use read_screen to see.\n")
                 + (store.wake() == 1 ? "- A conversation can begin with the owner saying \"Hello Ishara\". Answer that with one or two words, such as \"ਹਾਂ ਜੀ\", and do what follows it.\n" : "")
                 + hands.memory.forModel() + (hands.memory.on() ? hands.lessons.forModel() : "");

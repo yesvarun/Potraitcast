@@ -91,6 +91,10 @@ class Talk:
             r, s = await self.call('set_alarm', hour=3, minute=3); await self.say('ਠੀਕ ਹੈ', 1); await asyncio.sleep(0.5)
             await self.send({'serverContent': {'inputTranscription': {'text': 'ਅਲਾਰਮ ਲਾ ਦੇ ਸਵੇਰ ਦਾ'}}}); r2, s = await self.call('set_timer', seconds=600)
             return 'own voice' in r and 'own voice' not in r2
+        if t == 'selfecho':      # does any of its own voice reach Gemini?
+            await self.say('Bol rahi hoon', 4); await asyncio.sleep(0.8); S['loud'] = 0; await asyncio.sleep(3.6); a = S['loud']; await asyncio.sleep(2.2); S['loud'] = 0; await asyncio.sleep(1); b = S['loud']
+            log('ECHO during=%d after=%d' % (a, b)); return a < 5 and b > 60
+        if t == 'longtalk': await self.say('A long answer that the owner stops with the button.', 12); return True
         if t == 'shop':          # the search box is only a picture, and the real one refuses text from outside
             await self.call('open_app', name='Ishara Test Shop'); r, s = await self.call('type_text', target='search', text='atta 5 kg', submit=True); return True if 'Results for atta 5 kg' in s else r
         if t == 'shopblind':     # a box that does not say it is one
@@ -155,7 +159,9 @@ async def serve(ws, *a):
                     if f and not f.done(): f.set_result(r['response'])
                 continue
             r = o['realtimeInput']
-            if 'audio' in r: S['audio'] += 1; open('audio.tmp', 'w').write(str(S['audio'])); os.replace('audio.tmp', 'audio.txt')
+            if 'audio' in r:
+                v = struct.unpack('<%dh' % (len(base64.b64decode(r['audio']['data'])) // 2), base64.b64decode(r['audio']['data'])); S['loud'] = max(S.get('loud', 0), math.sqrt(sum(x * x for x in v) / max(1, len(v))))
+                S['audio'] += 1; open('audio.tmp', 'w').write(str(S['audio'])); os.replace('audio.tmp', 'audio.txt')
             elif 'video' in r:
                 b = base64.b64decode(r['video']['data']); im = Image.open(io.BytesIO(b)); now = time.time()
                 gap = now - S['frames'][-1] if S['frames'] else 9; S['frames'].append(now)
