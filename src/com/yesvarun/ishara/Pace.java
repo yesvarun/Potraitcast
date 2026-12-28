@@ -1,0 +1,47 @@
+package com.yesvarun.ishara;
+
+import android.os.SystemClock;
+
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.BooleanSupplier;
+
+/** Free keys allow only so many questions a minute, for each model. Helpers that work at the same time share that here. */
+final class Pace {
+    private static final int FREE_A_MINUTE = 9;
+    private static final Map<String, ArrayDeque<Long>> USED = new HashMap<>();
+    private static final Map<String, Long> SHUT = new HashMap<>();
+    private Pace() {}
+
+    static synchronized void note(String model) { USED.computeIfAbsent(model, k -> new ArrayDeque<>()).add(SystemClock.elapsedRealtime()); }
+    /** Google says this model's allowance is used up for now. */
+    static synchronized void full(String model, long ms) { SHUT.put(model, SystemClock.elapsedRealtime() + ms); }
+    static synchronized boolean isFull(String model) { Long t = SHUT.get(model); return t != null && t > SystemClock.elapsedRealtime(); }
+
+    private static synchronized String free(String[] models, boolean paid) {
+        long now = SystemClock.elapsedRealtime();
+        String best = null;
+        int least = Integer.MAX_VALUE;
+        for (String m : models) {
+            if (isFull(m)) continue;
+            ArrayDeque<Long> q = USED.computeIfAbsent(m, k -> new ArrayDeque<>());
+            while (!q.isEmpty() && now - q.peek() > 60000) q.poll();
+            if (paid) { note(m); return m; }
+            if (q.size() < FREE_A_MINUTE && q.size() < least) { least = q.size(); best = m; }
+        }
+        if (best != null) note(best);
+        return best;
+    }
+
+    /** Waits for room and says which model to ask. Null when none has room within the time. */
+    static String take(String[] models, boolean paid, long patience, BooleanSupplier stop) {
+        long end = SystemClock.elapsedRealtime() + patience;
+        do {
+            String m = free(models, paid);
+            if (m != null) return m;
+            SystemClock.sleep(400);
+        } while (SystemClock.elapsedRealtime() < end && !stop.getAsBoolean());
+        return null;
+    }
+}

@@ -8,6 +8,7 @@
     <color name="good">#12704A</color>
     <color name="field">#E8ECF7</color>
     <color name="icon_bg">#2B47C9</color>
+    <color name="lamp_bg">#1B2A6B</color>
     <bool name="light">true</bool>
     <style name="App" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>

@@ -97,6 +97,9 @@ class Talk:
         if t == 'pausevideo':
             await self.call('open_app', name='Ishara Test Player'); await asyncio.sleep(1); r, s = await self.call('video', action='pause'); return 'aused' in r or r
         if t == 'longtalk': await self.say('A long answer that the owner stops with the button.', 12); return True
+        if t == 'team':
+            r, s = await self.call('team', action='order', order='TEAMTEST ਤਿੰਨ ਥਾਵਾਂ ਤੋਂ 5 ਕਿਲੋ ਆਟੇ ਦਾ ਰੇਟ ਪਤਾ ਕਰੋ'); return True if 'Aladin has the order' in r and '· Shop A price' in r and '· Message text' in r else r
+        if t == 'teamstatus': r, s = await self.call('team', action='status'); log('MOST %d' % T['most']); return '₹225' in r and T['most'] >= 2
         if t == 'job':           # a whole job, handed to the planner
             r, s = await self.call('do_task', task='In Ishara Test Shop search for atta 5 kg and tell what is found'); return True if r.startswith('Finished') and 'atta 5 kg' in r and 'Results for atta 5 kg' in s else r
         if t == 'jobpay':
@@ -191,11 +194,46 @@ async def serve(ws, *a):
     log('CLOSED %d' % me)
 
 # ---- the planner: answers single questions over plain HTTP, and only knows what the phone tells it
-import http.server, threading
+import http.server, threading, re, time
+T = {'busy': 0, 'most': 0, 'checks': 0}
 class Plan(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
+    def do_GET(self):
+        d = ('<html><head><title>Shop A</title><style>x</style></head><body><nav>Menu Login</nav><h1>Atta 5 kg</h1><p>Price ₹210 today.</p>' + '<p>Fresh wheat flour, milled this week, delivered in Rampura Phul.</p>' * 6 + '</body></html>').encode()
+        log('PAGE ' + self.path); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(d))); self.end_headers(); self.wfile.write(d)
+    def team(self, b, rules, t):
+        T['busy'] += 1; T['most'] = max(T['most'], T['busy'])
+        try:
+            if 'You never do the work yourself' in rules:
+                log('TEAM plan apps=%s' % ('Installed apps' in t)); T['checks'] = 0
+                if 'SLOWTEAM' in t: return self.say({'title': 'Slow work', 'note': 'One helper is on it.', 'pieces': [{'work': 'Slow job', 'job': 'SLOWTEAM wait', 'needs_phone': False}]})
+                return self.say({'title': 'Atta 5 kg prices', 'note': 'ਤਿੰਨ ਜਣੇ ਇੱਕੋ ਵੇਲੇ ਰੇਟ ਵੇਖਦੇ ਨੇ, ਚੌਥਾ ਸੁਨੇਹਾ ਲਿਖੇਗਾ।', 'pieces': [
+                    {'work': 'Shop A price', 'job': 'PIECE-A find the price of 5 kg atta in shop A', 'needs_phone': False}, {'work': 'Shop B price', 'job': 'PIECE-B find the price in shop B and compare', 'needs_phone': False},
+                    {'work': 'App price', 'job': 'In Ishara Test Shop search for atta 5 kg and tell what is found', 'needs_phone': True}, {'work': 'Message text', 'job': 'PIECE-D write a short message with the best price', 'needs_phone': False, 'after': [1, 2]}]})
+            if 'Your helpers have handed in' in rules:
+                T['checks'] += 1; names = re.findall(r'### (\w+) · ([^\n(]+)', t); log('TEAM check %d %s' % (T['checks'], names))
+                if T['checks'] == 1: return self.say({'fix': [{'name': next(n for n, w in names if 'Shop B' in w), 'what': 'Give the exact price of shop B.'}], 'report': ''})
+                return self.say({'fix': [], 'report': 'ਸਭ ਤੋਂ ਸਸਤਾ ਆਟਾ ਦੁਕਾਨ A ਵਿੱਚ ਹੈ।\n• Shop A: ₹210\n• Shop B: ₹225\n• App: atta 5 kg ਮਿਲ ਗਿਆ\nhttps://example.com/atta', 'checked': 'exact ₹225' in t})
+            name, work = re.search(r'You are (\w+), a helper.*?job title is "([^"]+)"', rules, re.S).groups(); did = t.split('What you did so far:')[1]; mates = dict((w, n) for n, w in re.findall(r'\n- (\w+) · ([^:\n]+):', t))
+            log('TEAM %s · %s round: %s' % (name, work, ' '.join(did.split())[:90]))
+            if 'SLOWTEAM' in t: time.sleep(2); return self.say({'say': 'Still looking', 'actions': [{'name': 'news', 'query': 'x'}]})
+            if 'PIECE-A' in t.split('The whole order')[0]:
+                if 'nothing yet' in did: time.sleep(3); return self.say({'say': 'Searching shop A', 'actions': [{'name': 'search', 'query': 'atta 5 kg price shop A'}]})
+                if 'read_page' not in did: return self.say({'say': 'Reading the page', 'actions': [{'name': 'read_page', 'url': 'S1'}]})
+                if 'tell' not in did: return self.say({'say': 'Telling my teammate', 'actions': [{'name': 'tell', 'to': mates.get('Shop B price', '?'), 'text': 'Shop A sells it for ₹210.'}]})
+                return self.say({'say': 'Finished', 'result': 'Shop A: ₹210 for 5 kg' if 'Price ₹210 today' in did and 'Menu Login' not in did else 'PAGE NOT READ'})
+            if 'PIECE-B' in t.split('The whole order')[0]:
+                if 'corrected' in t: return self.say({'say': 'Correcting', 'result': 'Shop B: exact ₹225'})
+                if 'nothing yet' in did: time.sleep(3); return self.say({'say': 'Waiting for shop A', 'actions': [{'name': 'wait_for', 'to': mates.get('Shop A price', '?')}]})
+                return self.say({'say': 'Finished', 'result': 'Shop B is dearer. Note seen: %s. Result seen: %s' % ('Shop A sells it for ₹210' in t, 'Shop A: ₹210 for 5 kg' in did)})
+            return self.say({'say': 'Finished', 'result': 'Message: atta ₹210. Known: %s' % ('Shop A: ₹210' in t and 'Shop B' in t)})
+        finally: T['busy'] -= 1
     def do_POST(self):
         b = json.loads(self.rfile.read(int(self.headers['Content-Length']))); model = self.path.split('/')[-1].split(':')[0]
+        rules = b.get('systemInstruction', {'parts': [{'text': ''}]})['parts'][0]['text']
+        if 'googleSearch' in json.dumps(b.get('tools', [])):
+            log('SEARCH %s' % model); return self.out(200, {'candidates': [{'content': {'parts': [{'text': 'Shop A lists atta 5 kg.'}]}, 'groundingMetadata': {'groundingChunks': [{'web': {'uri': 'http://127.0.0.1:8081/page', 'title': 'shopa.example'}}]}}]})
+        if 'Aladin' in rules: return self.team(b, rules, b['contents'][0]['parts'][0]['text'])
         p = b['contents'][0]['parts']; t = p[0]['text']; pic = next((x['inlineData']['data'] for x in p if 'inlineData' in x), '')
         if pic: im = Image.open(io.BytesIO(base64.b64decode(pic))); open('plan.jpg', 'wb').write(base64.b64decode(pic))
         screen = t.split('On the screen now:')[1]; planning = 'Make the plan' in t; job = t.split('\n')[0]

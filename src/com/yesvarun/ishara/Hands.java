@@ -66,11 +66,11 @@ final class Hands {
     private volatile long typedAt;
 
     Hands(IsharaService service, Store st, Overlay o, Owner w) { s = service; store = st; overlay = o; owner = w; player = new Player(service, this); memory = new Memory(service);
-        lessons = new Lessons(service); controls = new Controls(service, st, this, w); keys = new Keyboard(service); brain = new Brain(service, st, this); }
+        lessons = new Lessons(service); controls = new Controls(service, st, this, w); keys = new Keyboard(service); brain = new Brain(service, st, this, x -> {}); }
 
     Done run(String name, JSONObject a) {
         if (s.getSystemService(KeyguardManager.class).isKeyguardLocked()
-                && !name.equals("video") && !name.equals("volume") && !name.equals("torch") && !name.equals("show_options") && !name.equals("news") && !name.equals("remember") && !name.equals("forget") && !name.equals("set_language") && !name.equals("ishara") && !name.equals("learn") && !name.equals("routine"))
+                && !name.equals("video") && !name.equals("volume") && !name.equals("torch") && !name.equals("show_options") && !name.equals("news") && !name.equals("remember") && !name.equals("forget") && !name.equals("set_language") && !name.equals("ishara") && !name.equals("team") && !name.equals("learn") && !name.equals("routine"))
             return new Done("The phone is locked. The owner must unlock it first.", null);
         if (watch != null && !name.equals("routine") && !name.equals("ishara") && !name.equals("show_options") && !name.equals("volume"))
             return new Done("Not done: you are watching the owner. When they are finished, call routine with done.", null);
@@ -95,6 +95,7 @@ final class Hands {
                 return after(r);
             }
             case "do_task": return brain.run(a.optString("task"), stop);
+            case "team": return new Done(Team.get(s).fromVoice(a.optString("action"), a.optString("order")), null);
             case "play_music": { memory.noticed("play", a.optString("query")); return player.music(a.optString("query")); }
             case "play_youtube": {
                 Done d = player.youtube(a.optString("query"), a.optBoolean("choose"), a.optInt("pick"));
@@ -455,7 +456,7 @@ final class Hands {
         return pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
     }
 
-    static List<String> appNames(IsharaService s, Store store) {
+    static List<String> appNames(android.content.Context s, Store store) {
         PackageManager pm = s.getPackageManager();
         List<String> names = new ArrayList<>();
         for (ResolveInfo r : launchable(pm)) {

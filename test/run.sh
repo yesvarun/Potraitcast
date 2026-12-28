@@ -196,6 +196,27 @@ saw "^tv offer: Start Portrait Cast" 1 40; sleep 1; adb shell input tap $(at NO)
 ok "TV: Not now is respected" '[ "$(log | grep -c "^tv did: Choose")" = 1 ]'
 adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 1; adb shell input swipe 540 1900 540 300 400; sleep 1; shot 19-tvcard; tv none; adb shell input keyevent HOME
 
+# Aladin and his team
+adb shell input keyevent HOME; sleep 1; n=$(log | grep -c "^ready ms="); adb shell input tap $(at BUBBLE); saw "^ready ms=" $n 40; sleep 1
+ok "Aladin takes an order by voice and names his helpers" 'task team'
+adb shell am start -W -n $P/.TeamActivity --ez list true >/dev/null; sleep 2; shot 30-team
+ok "the order is finished and reported" 'saw "^team Aladin to You: .*Shop B: ₹225" 0 180'; log | grep "^team " | tail -16
+ok "one helper used the phone's screen" 'log | grep "^team .* to Aladin" | grep -q "results for atta 5 kg"'
+ok "a page was found by search and read as text" 'grep -q "^SEARCH gemini-2.5-flash-lite" results.txt && log | grep "^team .* to Aladin" | grep -q "Shop A: ₹210 for 5 kg"'
+ok "helpers tell each other things and wait for each other" 'log | grep "^team .* to Aladin" | grep -q "Note seen: True. Result seen: True"'
+ok "a later piece gets the earlier results" 'log | grep "^team .* to Aladin" | grep -q "Known: True"'
+ok "Aladin sends weak work back once" 'log | grep "^team .* to Aladin" | grep -q "exact ₹225" && [ "$(grep -c "^TEAM check" results.txt)" = 2 ]'
+ok "the phone shows a message" 'adb shell dumpsys notification --noredact | grep -q "Atta 5 kg prices is done"'
+ok "the live talk hears it too" 'has "TEXT .Phone. Aladin.s team has finished" 0'
+ok "they really worked at the same time" 'task teamstatus'; grep "^MOST" results.txt | tail -1
+sleep 1; adb shell am start -W -n $P/.TeamActivity --ez list true >/dev/null; sleep 2; shot 31-done; adb shell input tap 400 700; sleep 2; shot 32-thread; adb shell input swipe 540 1900 540 500 400; sleep 1; shot 33-chat
+adb shell cmd statusbar expand-notifications; sleep 2; shot 34-note; adb shell cmd statusbar collapse; sleep 1
+adb shell am start -W -n $P/.TeamActivity --es order "SLOWTEAM_one" >/dev/null; sleep 1; adb shell am start -W -n $P/.TeamActivity --es order "SLOWTEAM_two" >/dev/null; sleep 5; shot 35-slow
+ok "two orders at once" '[ "$(grep "Slow job round" results.txt | awk "{print \$2}" | sort -u | wc -l)" = 2 ]'
+adb shell "run-as $P kill -9 $(adb shell pidof $P | tr -d '\r')"; sleep 8; adb shell am start -W -n $P/.TeamActivity --ez list true >/dev/null; sleep 3; shot 36-after
+ok "orders survive a restart, and nothing goes on by itself" 'adb shell "run-as $P cat files/team.json" | grep -q "Atta 5 kg prices" && log | grep -q "service on"'
+adb shell am start -W -n $P/.TeamActivity --es order "SLOWTEAM_three" >/dev/null; sleep 4; adb shell "run-as $P am broadcast" >/dev/null 2>&1; adb shell input keyevent HOME
+
 ok "no crash" '! log | grep -q "FATAL EXCEPTION"'
 log | grep -E "^(ready|did|result)" | cut -c1-150
 

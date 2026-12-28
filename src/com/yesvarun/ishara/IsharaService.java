@@ -44,7 +44,7 @@ public final class IsharaService extends AccessibilityService {
             @Override public void ask(String q, Runnable yes) {
                 Talk t = talk;
                 overlay.ask(q, ok -> worker.execute(() -> {
-                    if (talk != t || t == null) return;                     // the conversation is over
+                    if (talk != t) return;                                  // the conversation it belonged to is over
                     if (ok) yes.run(); else tell("The owner tapped No. Do not do it, and do not try it another way.");
                 }));
             }
@@ -128,6 +128,19 @@ public final class IsharaService extends AccessibilityService {
         if (t == null || !t.mouth.isTalking()) return false;
         t.quiet();
         return true;
+    }
+
+    /** The phone has one screen, so a helper waits here for its turn. The voice's own jobs use the same queue. */
+    Hands.Done onScreen(String who, java.util.function.BooleanSupplier stop, java.util.function.Function<java.util.function.BooleanSupplier, Hands.Done> job) throws Exception {
+        java.util.concurrent.Future<Hands.Done> f = worker.submit(() -> {
+            if (stop.getAsBoolean()) return new Hands.Done("Stopped.", null);
+            overlay.notice(who + " is using the screen now.");
+            return job.apply(() -> stop.getAsBoolean() || live != this);
+        });
+        while (true) {
+            try { return f.get(500, java.util.concurrent.TimeUnit.MILLISECONDS); }
+            catch (java.util.concurrent.TimeoutException e) { if (live != this) throw e; }
+        }
     }
 
     /** One step of a job, for "Last steps". */

@@ -133,6 +133,7 @@ public final class MainActivity extends Activity {
         boolean ready = hasKey() && hasMic() && isOn();
         if (!ready) setUp(); else start();
         problem();
+        if (hasKey()) teamCard();
         if (ready) usual();
         sound();
         tvCard();
@@ -151,6 +152,14 @@ public final class MainActivity extends Activity {
         step(c, 1, "Gemini API key", hasKey(), "Free from Google AI Studio. Stays encrypted on this phone.", "Add key", v -> keyDialog());
         step(c, 2, "Microphone", hasMic(), "Open only while you are talking with Ishara.", "Allow", v -> { if (!hasMic()) requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1); });
         step(c, 3, "Control the phone", isOn(), "In Accessibility, open Ishara and turn it on.", "Turn on", v -> howToEnable());
+    }
+
+    private void teamCard() {
+        LinearLayout c = card("Aladin's team");
+        note(c, "For bigger work. Aladin splits an order, his helpers work on it at the same time, and you get a message when it is ready.");
+        Button b = primary("Give an order");
+        c.addView(b, height(12, 52));
+        b.setOnClickListener(v -> startActivity(new Intent(this, TeamActivity.class)));
     }
 
     private void start() {
@@ -338,7 +347,8 @@ public final class MainActivity extends Activity {
         LinearLayout c = card("What Gemini hears and sees");
         c.addView(text("From the first tap on the blue button until the second, everything the microphone picks up and the live picture of your "
                 + "screen go to Google with your key. That includes other people talking nearby. With a free key, Google may use it to improve its "
-                + "products. With a paid key it does not. After the second tap nothing is sent.\n\n"
+                + "products. With a paid key it does not. After the second tap your voice and screen are not sent.\n\n"
+                + "Orders for Aladin's team go to Google in the same way, also when you are not talking. A helper that needs an app sends pictures of the screen while it works there. The team reads public web pages.\n\n"
                 + "“Hello Ishara” is recognised on the phone itself, with Vosk. That sound is not kept or sent, except the last three seconds when you call.\n\n"
                 + "Private apps show as a black screen. Ishara acts without asking, except for money. It can make mistakes, so watch what it sends.",
                 15, soft, false), below(4));

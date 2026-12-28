@@ -19,14 +19,14 @@ import java.util.function.BooleanSupplier;
 final class Brain {
     private static final int MOST_ROUNDS = 16;
     private static final long MOST_TIME = 170000;
-    private static final String SMART = "gemini-3.8-flash", QUICK = "gemini-3.5-flash-lite", SPARE = "gemini-3.1-flash-lite";
+    static final String SMART = "gemini-3.8-flash", QUICK = "gemini-3.5-flash-lite", SPARE = "gemini-3.1-flash-lite";
 
     private final IsharaService s;
     private final Store store;
     private final Hands hands;
-    private static long smartFullUntil;                          // the free allowance of the strong model is small
+    private final java.util.function.Consumer<String> show;      // where to say what is being done
 
-    Brain(IsharaService service, Store st, Hands h) { s = service; store = st; hands = h; }
+    Brain(IsharaService service, Store st, Hands h, java.util.function.Consumer<String> say) { s = service; store = st; hands = h; show = say; }
 
     private static final String RULES = """
 You operate an Android phone for its owner, step by step, until the job is done. Each time you get the job, what was done so far, the words on the screen with their places, and a picture of the screen.
@@ -69,12 +69,12 @@ How to work
         List<String> steps = new ArrayList<>();
         Screen sc = hands.steady();
         String plan = "";
-        if (!store.paid() && SystemClock.elapsedRealtime() >= smartFullUntil) {
+        if (!store.paid() && !Pace.isFull(SMART)) {
             try {
                 plan = ask(new String[]{SMART}, job, "", steps, sc, true, stop).optString("plan");
                 s.step("plan", new JSONObject(), plan, "");
             } catch (Gemini.Problem e) {
-                if (e.code == 429) smartFullUntil = SystemClock.elapsedRealtime() + 3600_000L;
+                if (e.code == 429) Pace.full(SMART, 3600_000L);
                 s.step("plan", new JSONObject(), "no plan: " + e.getMessage(), "");
             }
         }
@@ -88,7 +88,7 @@ How to work
             }
             if (stop.getAsBoolean()) return end("Stopped, because the owner spoke or ended the talk.", steps, sc);
             String say = r.optString("say");
-            if (!say.isEmpty()) s.caption(say);
+            if (!say.isEmpty()) { s.caption(say); show.accept(say); }
             Log.i("Ishara", "brain " + round + " " + Screen.cut(r.toString(), 400));
             if (r.optBoolean("done")) return end("Finished. " + r.optString("answer"), new ArrayList<>(), sc);
             if (r.optBoolean("failed")) return end("Could not finish. " + r.optString("answer"), steps, sc);
@@ -156,6 +156,7 @@ How to work
                 for (String m : models) {
                     long at = SystemClock.elapsedRealtime();
                     try {
+                        Pace.note(m);
                         String out = Gemini.generate(store, m, body, planning ? 20000 : 30000);
                         Log.i("Ishara", "brain model=" + m + " ms=" + (SystemClock.elapsedRealtime() - at));
                         return new JSONObject(out);
