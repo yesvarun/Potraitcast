@@ -90,7 +90,7 @@ public final class TeamActivity extends Activity {
         if (BuildConfig.DEBUG && i.hasExtra("sites")) open = SITES;
         if (BuildConfig.DEBUG && i.hasExtra("form")) for (Team.Order o : team.orders()) if (o.state == Team.ASKING || i.hasExtra("next") && o.next != null) { form(o, i.hasExtra("next")); break; }
         i.removeExtra("form");
-        if (BuildConfig.DEBUG && i.hasExtra("qwen")) store.qwenKey(i.getStringExtra("qwen"));
+        if (BuildConfig.DEBUG) for (Writer w : Writer.ALL) if (i.hasExtra(w.id)) store.writerKey(w.id, i.getStringExtra(w.id));
         if (BuildConfig.DEBUG && i.hasExtra("goon")) { for (Team.Order o : team.orders()) if (!o.chapters.isEmpty()) { team.goOnWriting(o); break; } i.removeExtra("goon"); }
         if (BuildConfig.DEBUG && i.hasExtra("signout")) SignInActivity.signOut(store, () -> build(true));
         i.removeExtra("signin");
@@ -200,7 +200,9 @@ public final class TeamActivity extends Activity {
         page.addView(more, below(14));
         LinearLayout.LayoutParams qp = below(8);
         qp.height = px(48);
-        page.addView(small(store.qwenKey().isEmpty() ? "Add Qwen as a second writer, free" : "Qwen writes too", v -> qwen()), qp);
+        StringBuilder in = new StringBuilder();
+        for (Writer w : Writer.ALL) if (w.in(store)) in.append(in.length() == 0 ? "" : " and ").append(w.name);
+        page.addView(small(in.length() == 0 ? "Add free writers: GLM 5.3, Qwen" : in + " in the team", v -> writers()), qp);
         if (team.orders().isEmpty()) {
             LinearLayout c = card();
             c.addView(text("Ask one simple, big thing. Aladin first asks what matters to you. Then his helpers study it in your apps and on websites at the same time, and you get a full report. After it he asks what to do next, such as tickets or a hotel, and gets it ready for you.", 16, ink, false));
@@ -235,20 +237,31 @@ public final class TeamActivity extends Activity {
     }
 
     /** A second AI, with the owner's own free key. */
-    private void qwen() {
+    private void writers() {
+        String[] l = new String[Writer.ALL.length];
+        for (int i = 0; i < l.length; i++) l[i] = Writer.ALL[i].name + (Writer.ALL[i].in(store) ? ", in the team" : ", free key from " + Writer.ALL[i].at);
+        new AlertDialog.Builder(this).setTitle("Free writers").setItems(l, (d, i) -> writer(Writer.ALL[i])).show();
+    }
+
+    private void writer(Writer who) {
         EditText x = new EditText(this);
-        x.setHint("gsk_…");
+        x.setHint("Paste the key here");
         x.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         android.widget.FrameLayout q = new android.widget.FrameLayout(this);
         q.setPadding(px(22), px(8), px(22), 0);
         q.addView(x);
-        AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle("Qwen").setMessage("Qwen writes some chapters of a book, so that your Gemini limit lasts longer. It runs at Groq, with your own free key. It gets your order and the notes from websites, never your voice or your screen.").setView(q)
+        AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle(who.name).setMessage(who.name + " writes parts of a book, so that your Gemini limit lasts longer. It runs at " + who.at + " with your own free key. It gets your order, your answers and the notes from websites, never your voice or your screen. A free service may keep what it gets, so leave private details out of the order.").setView(q)
                 .setPositiveButton("Save", (a, w) -> {
                     String k = x.getText().toString().trim();
                     if (k.isEmpty()) return;
-                    new Thread(() -> { String bad = Qwen.check(store, k); if (bad.isEmpty()) store.qwenKey(k); runOnUiThread(() -> { Toast.makeText(this, bad.isEmpty() ? "Qwen is in the team" : bad, Toast.LENGTH_LONG).show(); if (visible) build(false); }); }).start();
-                }).setNeutralButton("Get a free key", (a, w) -> { try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://console.groq.com/keys"))); } catch (android.content.ActivityNotFoundException e) { Toast.makeText(this, "No browser found", Toast.LENGTH_SHORT).show(); } });
-        if (store.qwenKey().isEmpty()) d.setNegativeButton("Cancel", null); else d.setNegativeButton("Remove Qwen", (a, w) -> { store.qwenKey(""); build(false); });
+                    Toast.makeText(this, "Trying the key", Toast.LENGTH_SHORT).show();
+                    new Thread(() -> {
+                        String bad = who.check(store, k);
+                        if (bad.isEmpty()) store.writerKey(who.id, k);
+                        runOnUiThread(() -> { if (isFinishing()) return; if (bad.isEmpty()) Toast.makeText(this, who.name + " is in the team", Toast.LENGTH_LONG).show(); else new AlertDialog.Builder(this).setMessage(bad).setPositiveButton("OK", null).show(); if (visible) build(false); });
+                    }).start();
+                }).setNeutralButton("Get a free key", (a, w) -> { try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(who.keys))); } catch (android.content.ActivityNotFoundException e) { Toast.makeText(this, "No browser found", Toast.LENGTH_SHORT).show(); } });
+        if (who.in(store)) d.setNegativeButton("Remove", (a, w) -> { store.writerKey(who.id, ""); build(false); }); else d.setNegativeButton("Cancel", null);
         d.show();
     }
 

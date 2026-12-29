@@ -42,9 +42,9 @@ final class Store {
     }
 
     boolean saveApiKey(String key) { return lock("key", key); }
-    /** The free key for Qwen at Groq, kept in the same way. */
-    String qwenKey() { return unlock("qwen_key"); }
-    boolean qwenKey(String key) { if (key.isEmpty()) { p.edit().remove("qwen_key").apply(); return true; } return lock("qwen_key", key); }
+    /** The free keys of the other writers, kept in the same way. */
+    String writerKey(String id) { return unlock(id + "_key"); }
+    boolean writerKey(String id, String key) { if (key.isEmpty()) { p.edit().remove(id + "_key").apply(); return true; } return lock(id + "_key", key); }
 
     private boolean lock(String name, String key) {
         try {

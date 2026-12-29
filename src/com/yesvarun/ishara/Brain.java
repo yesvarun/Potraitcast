@@ -19,6 +19,8 @@ import java.util.function.BooleanSupplier;
 final class Brain {
     private static final int MOST_ROUNDS = 16;
     private static final long MOST_TIME = 170000;
+    /** The strongest model a free key may use. Few questions a day, so only Aladin himself gets it. */
+    static final String BEST = "gemini-4-hydrogen";
     static final String SMART = "gemini-3.8-flash", QUICK = "gemini-3.5-flash-lite", SPARE = "gemini-3.1-flash-lite";
 
     private final IsharaService s;

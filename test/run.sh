@@ -252,8 +252,11 @@ adb shell am start -W -n $P/.TeamActivity --ez form true --ez next true >/dev/nu
 saw "LASTSTEP known" 0 200; log | grep "LASTSTEP" | tail -1 | cut -c1-200; sleep 1; adb shell am start -W -n $P/.TeamActivity --ez list true >/dev/null; sleep 2; shot 50-list; adb shell input tap 400 900; sleep 3; shot 51-last
 ok "the chosen things are brought to the last step, with all that is known" 'log | grep -q "LASTSTEP known=True picked=True source=True"'
 # a whole book: planned, researched, written by Gemini and Qwen, checked by somebody else, and finished later when a chapter failed
-adb shell am start -W -n $P/.TeamActivity --es qwen gsk_test --es order "BOOKTEAM_200-page_guide" >/dev/null; saw "^book 3 chapters" 0 400; log | grep "^book \|is ready:" | cut -c1-200; grep "^BOOK\|^QWEN" results.txt | sort | uniq -c
+adb shell am start -W -n $P/.TeamActivity --es qwen gsk_test --es glm or_test --es order "BOOKTEAM_200-page_guide" >/dev/null; saw "^book 3 chapters" 0 400; log | grep "^book \|is ready:" | cut -c1-200; grep "^BOOK\|^QWEN\|^GLM\|^MODEL" results.txt | sort | uniq -c
 ok "a book is planned, researched and written, chapter by chapter" 'log | grep -q "^book 3 chapters.* of 4" && grep -q "^BOOK writes notes=True many=True" results.txt'
+ok "GLM 5.3 is asked with its own key, and others go on when its limit is full" 'grep -q "^GLM z-ai/glm-5.3:free key=True reasoning={.effort.: .low.}" results.txt && [ "$(grep -c "^GLM" results.txt)" -le 3 ]'
+ok "Hydrogen asks and plans with real thinking, light models write" 'grep -q "^MODEL asks gemini-4-hydrogen medium" results.txt && grep -qE "^MODEL plan gemini-(4-hydrogen|3.8-flash) high" results.txt && grep -q "^MODEL writes gemini-3.*lite low" results.txt'
+ok "when Hydrogen is busy, the next model takes over" 'grep -q "^MODEL closes gemini-3.8-flash high" results.txt'
 ok "Qwen writes a part with its own key" 'grep -q "^QWEN qwen/qwen3.8-27b key=True effort=none" results.txt'
 saw "team Aladin to You: ਤਿੰਨ ਦਿਨ" 0 240; sleep 2; adb shell am start -W -n $P/.TeamActivity --ez list true >/dev/null; sleep 2; shot 60-booklist; curl -s http://127.0.0.1:8081/unfail; adb shell am start -W -n $P/.TeamActivity --ez goon true >/dev/null
 ok "missing chapters are written later, the others stay" 'saw "^book 4 chapters.* of 4" 0 400 && [ "$(log | grep -c "is ready:")" = 4 ]'

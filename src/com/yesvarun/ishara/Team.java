@@ -38,7 +38,7 @@ final class Team {
     static final int WORKING = 0, DONE = 1, FAILED = 2, STOPPED = 3, WAITING = 4, ASKING = 5;
     private static final String[] NAMES = {"Fakrudin", "Salahudin", "Nasrudin", "Badrudin", "Kamaludin", "Jalaludin", "Shamsudin", "Nizamudin", "Qamrudin", "Ziaudin",
             "Moinudin", "Shahabudin", "Burhanudin", "Imamudin", "Sirajudin", "Najmudin", "Tajudin", "Riazudin", "Azharudin", "Nurudin"};
-    static final String[] CHIEF_MODELS = {Brain.SMART, Brain.QUICK, Brain.SPARE}, HELPER_MODELS = {Brain.QUICK, Brain.SPARE};
+    static final String[] CHIEF_MODELS = {Brain.BEST, Brain.SMART, Brain.QUICK, Brain.SPARE}, HELPER_MODELS = {Brain.QUICK, Brain.SPARE};
     private static final String SEARCHER = "gemini-2.5-flash-lite";         // the only one that may search on a free key
     private static final int MOST_HELPERS = 8, ROUNDS = 14, KEEP = 30;
     private static final long MOST_TIME = 40 * 60000L, BOOK_TIME = 180 * 60000L;
@@ -875,15 +875,17 @@ How to work
             if (over(o).getAsBoolean() && i > 0) throw last;
             String m = Pace.take(models, store.paid(), 90000, () -> o.stop);
             if (m == null) throw last;
-            JSONObject gen = new JSONObject().put("responseMimeType", "application/json").put("responseSchema", new JSONObject(shape)).put("thinkingConfig", new JSONObject().put("thinkingLevel", "low"));
+            JSONObject gen = new JSONObject().put("responseMimeType", "application/json").put("responseSchema", new JSONObject(shape)).put("thinkingConfig", new JSONObject().put("thinkingLevel", !Pace.big(m) ? "low" : shape.equals(QUESTIONS_SHAPE) ? "medium" : "high"));
+            // Real thinking takes its time; that is what the strong models are for.
+            int patience = Pace.big(m) ? 240000 : shape.equals(Report.SHAPE) ? 170000 : o.book ? 120000 : 70000;
             JSONObject body = new JSONObject().put("systemInstruction", new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", rules))))
                     .put("contents", new JSONArray().put(new JSONObject().put("role", "user").put("parts", new JSONArray().put(new JSONObject().put("text", text))))).put("generationConfig", gen);
             try {
-                try { return new JSONObject(Gemini.generate(store, m, body, shape.equals(Report.SHAPE) ? 170000 : o.book ? 120000 : 70000)); }
+                try { return new JSONObject(Gemini.generate(store, m, body, patience)); }
                 catch (Gemini.Problem e) {
                     if (e.code != 400) throw e;
                     gen.remove("thinkingConfig");
-                    return new JSONObject(Gemini.generate(store, m, body, shape.equals(Report.SHAPE) ? 170000 : o.book ? 120000 : 70000));
+                    return new JSONObject(Gemini.generate(store, m, body, patience));
                 }
             } catch (JSONException e) { last = new Gemini.Problem(0, "Gemini's answer could not be read."); }
             catch (Gemini.Problem e) {
@@ -891,7 +893,8 @@ How to work
                 Log.w("Ishara", "team model=" + m + " " + e.code + " " + e.getMessage());
                 if (e.code == 401 || e.code == 403) throw e;
                 // The strong model has a small daily allowance; the light ones come back within a minute.
-                if (e.code == 429 || e.code == 404) Pace.full(m, m.equals(Brain.SMART) || e.code == 404 ? 3600_000L : 25000);
+                if (e.code == 429 || e.code == 404) Pace.full(m, Pace.big(m) || e.code == 404 ? 3600_000L : 25000);
+                else if (Pace.big(m)) Pace.full(m, 120000);                 // busy or too slow: the next one takes over at once
                 else SystemClock.sleep(1200);
             }
         }

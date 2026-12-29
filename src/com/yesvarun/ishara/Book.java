@@ -157,15 +157,20 @@ You are %s, checker in Aladin's team. Compare a chapter with the notes it was wr
         for (Chapter x : o.chapters) contents.append("\n- ").append(x.title);
         String all = Screen.cut(notes.toString(), 42000);
         StringBuilder text = new StringBuilder();
-        int byQwen = 0;
+        int[] by = new int[Writer.ALL.length];
         for (int i = 0; i < c.parts.size(); i++) {
             if (o.stop) return;
             team.now(o, h, "writing part " + (i + 1) + " of " + c.parts.size());
             String frame = "The reader's order: " + Screen.cut(o.whole(), 3000) + "\n\nThe book: " + o.title + "\n" + about + "\n\nYour part, number " + (i + 1) + ": " + c.parts.get(i)
                     + (text.length() == 0 ? "" : "\n\nAlready written in this chapter: " + heads(text.toString()));
-            String t = Qwen.write(store, WRITE + team.facts(), frame + "\n\nNotes:\n" + Reader.passages(notes.toString(), c.parts.get(i) + " " + c.title + " " + c.about, 6500));
-            if (t != null) byQwen++;
-            else t = team.ask(Team.HELPER_MODELS, WRITE + team.facts(), frame + "\n\nOther chapters of the book, not your business:" + contents + "\n\nNotes:\n" + all, WRITE_SHAPE, o).optString("text");
+            String t = null;
+            for (int k = 0; k < by.length && t == null; k++) {
+                Writer w = Writer.ALL[k];
+                if (!w.in(store)) continue;
+                t = w.write(store, WRITE + team.facts(), frame + "\n\nNotes:\n" + (all.length() <= w.room() ? all : Reader.passages(notes.toString(), c.parts.get(i) + " " + c.title + " " + c.about, w.room())));
+                if (t != null) by[k]++;
+            }
+            if (t == null) t = team.ask(Team.HELPER_MODELS, WRITE + team.facts(), frame + "\n\nOther chapters of the book, not your business:" + contents + "\n\nNotes:\n" + all, WRITE_SHAPE, o).optString("text");
             if (!t.trim().isEmpty()) text.append(text.length() == 0 ? "" : "\n\n").append(t.trim().replaceFirst("^# .*\\n", ""));
         }
         if (text.length() < 200) throw new Gemini.Problem(0, "The chapter came back empty.");
@@ -188,7 +193,9 @@ You are %s, checker in Aladin's team. Compare a chapter with the notes it was wr
         c.words = done.trim().split("\\s+").length;
         c.done = true;
         h.result = c.words + " words";
-        team.say(o, h.name, Team.CHIEF, "“" + c.title + "” is ready: " + c.words + " words" + (byQwen > 0 ? ", " + byQwen + (byQwen == 1 ? " part" : " parts") + " with Qwen" : "") + "." + (checker.isEmpty() ? "" : " " + checker + " checked it" + (fixed > 0 ? " and corrected " + fixed + (fixed == 1 ? " place." : " places.") : ".")));
+        StringBuilder who = new StringBuilder();
+        for (int k = 0; k < by.length; k++) if (by[k] > 0) who.append(", ").append(by[k]).append(by[k] == 1 ? " part" : " parts").append(" by ").append(Writer.ALL[k].name);
+        team.say(o, h.name, Team.CHIEF, "“" + c.title + "” is ready: " + c.words + " words" + who + "." + (checker.isEmpty() ? "" : " " + checker + " checked it" + (fixed > 0 ? " and corrected " + fixed + (fixed == 1 ? " place." : " places.") : ".")));
     }
 
     private static String heads(String t) { StringBuilder b = new StringBuilder(); for (String l : t.split("\n")) if (l.startsWith("#")) b.append(l.replaceAll("^#+ *", "")).append("; "); return Screen.cut(b.toString(), 700); }

@@ -9,7 +9,7 @@ import java.util.function.BooleanSupplier;
 
 /** Free keys allow only so many questions a minute, for each model. Helpers that work at the same time share that here. */
 final class Pace {
-    private static final int FREE_A_MINUTE = 9;
+    private static final int FREE_A_MINUTE = 9, BIG_A_MINUTE = 4;
     private static final Map<String, ArrayDeque<Long>> USED = new HashMap<>();
     private static final Map<String, Long> SHUT = new HashMap<>();
     private Pace() {}
@@ -19,6 +19,9 @@ final class Pace {
     static synchronized void full(String model, long ms) { SHUT.put(model, SystemClock.elapsedRealtime() + ms); }
     static synchronized boolean isFull(String model) { Long t = SHUT.get(model); return t != null && t > SystemClock.elapsedRealtime(); }
 
+    /** The strong models: few questions, taken in their order. The light ones share the work evenly. */
+    static boolean big(String m) { return m.equals(Brain.BEST) || m.equals(Brain.SMART); }
+
     private static synchronized String free(String[] models, boolean paid) {
         long now = SystemClock.elapsedRealtime();
         String best = null;
@@ -27,7 +30,8 @@ final class Pace {
             if (isFull(m)) continue;
             ArrayDeque<Long> q = USED.computeIfAbsent(m, k -> new ArrayDeque<>());
             while (!q.isEmpty() && now - q.peek() > 60000) q.poll();
-            if (paid) { note(m); return m; }
+            if (paid || big(m) && q.size() < BIG_A_MINUTE) { note(m); return m; }
+            if (big(m)) continue;
             if (q.size() < FREE_A_MINUTE && q.size() < least) { least = q.size(); best = m; }
         }
         if (best != null) note(best);

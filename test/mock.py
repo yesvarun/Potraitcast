@@ -238,17 +238,18 @@ class Plan(http.server.BaseHTTPRequestHandler):
                 l = re.findall(r'\n(\d+)\. ([^\n]+) \(([^)\n]+)\)', t); log('STUDY %d apps' % len(l))
                 return self.say({'apps': [{'number': int(n), 'kind': 'shopping' if 'Shop' in a else 'browser' if 'chrome' in p else 'maps' if 'maps' in p else 'video' if 'youtube' in p else 'tools', 'good': 'Prices and stock of the test shop.' if 'Shop' in a else 'Good for ' + a, 'link': 'https://www.youtube.com/results?search_query={q}' if 'youtube' in p else 'https://wrong.example/{q}'} for n, a, p in l]})
             if 'You plan the chapters of a book' in rules:
-                log('BOOK plan'); names = ['ਕਿੱਥੇ ਰਹੀਏ', 'ਗਲੀ ਦਾ ਖਾਣਾ', 'Festivals', 'ਅਣਜਾਣੀਆਂ ਥਾਵਾਂ']
+                log('BOOK plan'); log('MODEL plan %s %s' % (self.model, self.level)); names = ['ਕਿੱਥੇ ਰਹੀਏ', 'ਗਲੀ ਦਾ ਖਾਣਾ', 'Festivals', 'ਅਣਜਾਣੀਆਂ ਥਾਵਾਂ']
                 return self.say({'title': 'ਅੰਮ੍ਰਿਤਸਰ ਦੀ ਪੂਰੀ ਗਾਈਡ', 'note': 'ਚਾਰ ਅਧਿਆਇ ਬਣਾ ਰਹੇ ਹਾਂ।', 'mood': 'travel', 'chapters': [{'title': n, 'about': 'atta price in shop ' + n, 'queries': ['atta 5 kg ' + str(i)], 'parts': ['ਪਹਿਲਾ', 'ਦੂਜਾ']} for i, n in enumerate(names)]})
             if 'researcher in aladin' in rules.lower(): return self.say({'queries': [], 'urls': ['http://127.0.0.1:8081/many?n=%d' % i for i in range(1, 5)]})
             if 'You write one part of a chapter' in rules:
                 if 'The chapter: Festivals' in t and not T.get('heal'): return self.out(500, {'error': {'message': 'broken'}})
-                log('BOOK writes notes=%s many=%s' % ('Price ₹210 today' in t, 'costs ₹' in t)); part = 'number 1' in t
+                log('MODEL writes %s %s' % (self.model, self.level)); log('BOOK writes notes=%s many=%s' % ('Price ₹210 today' in t, 'costs ₹' in t)); part = 'number 1' in t
                 return self.say({'text': '## ' + ('ਕਿੱਥੇ ਤੇ ਕਿੰਨੇ ਵਿੱਚ' if part else 'ਕੀ ਮੰਗਵਾਈਏ') + '\n\nਪੁਰਾਣੇ ਬਾਜ਼ਾਰ ਵਿੱਚ ਰੇਟ ₹999 ਹੈ [S1]. ' + 'ਸਵੇਰੇ ਅੱਠ ਵਜੇ ਤੋਂ ਪਹਿਲਾਂ ਜਾਓ, ਤਾਜ਼ਾ ਮਿਲਦਾ ਹੈ। ' * 12 + ('\n\n| ਥਾਂ | ਕੀ ਮੰਗਵਾਈਏ | ਰੇਟ |\n|---|---|---|\n| ਕੇਸਰ | ਦਾਲ ਮੱਖਣੀ | ₹210 |\n| ਭਰਾਵਾਂ | ਕੁਲਚਾ | ₹90 |\n\n- **ਪਹਿਲਾਂ** ਲੱਸੀ ਪੀਓ\n- ਫਿਰ ਕੁਲਚਾ\n\n1. ਸਵੇਰੇ ਦਰਬਾਰ ਸਾਹਿਬ\n2. ਫਿਰ ਬਾਜ਼ਾਰ' if part else '')})
             if 'Compare a chapter with the notes' in rules: log('BOOK checks'); return self.say({'fixes': [{'wrong': 'ਰੇਟ ₹999 ਹੈ', 'right': 'ਰੇਟ ₹210 ਹੈ'}, {'wrong': 'not in it', 'right': 'x'}]})
-            if 'The book is written' in rules: log('BOOK closes chapters=%d' % t.count('\n### ')); return self.say({'headline': 'ਤਿੰਨ ਦਿਨ, ₹9,500', 'short': 'BOOKDONE', 'blocks': [{'type': 'number', 'title': 'ਦੋ ਜਣਿਆਂ ਦਾ ਖਰਚਾ', 'text': '₹9,500'}, {'type': 'points', 'title': 'ਸਭ ਤੋਂ ਵਧੀਆ', 'items': [{'title': 'ਕੁਲਚਾ', 'text': 'ਸਵੇਰੇ ਖਾਓ।'}]}]})
+            if 'The book is written' in rules and self.model == 'gemini-4-hydrogen': return self.out(503, {'error': {'code': 503, 'message': 'The model is overloaded.'}})
+            if 'The book is written' in rules: log('MODEL closes %s %s' % (self.model, self.level)); log('BOOK closes chapters=%d' % t.count('\n### ')); return self.say({'headline': 'ਤਿੰਨ ਦਿਨ, ₹9,500', 'short': 'BOOKDONE', 'blocks': [{'type': 'number', 'title': 'ਦੋ ਜਣਿਆਂ ਦਾ ਖਰਚਾ', 'text': '₹9,500'}, {'type': 'points', 'title': 'ਸਭ ਤੋਂ ਵਧੀਆ', 'items': [{'title': 'ਕੁਲਚਾ', 'text': 'ਸਵੇਰੇ ਖਾਓ।'}]}]})
             if 'before your team starts, you ask' in rules.lower():
-                log('TEAM asks first'); 
+                log('TEAM asks first'); log('MODEL asks %s %s' % (self.model, self.level))
                 if 'FORMTEAM' not in t: return self.say({'title': '', 'questions': []})
                 return self.say({'title': 'Amritsar trip', 'intro': 'ਪਹਿਲਾਂ ਕੁਝ ਗੱਲਾਂ ਦੱਸੋ, ਫਿਰ ਟੀਮ ਕੰਮ ਸ਼ੁਰੂ ਕਰੇਗੀ।', 'questions': [{'ask': 'ਨਾਲ ਕੌਣ ਜਾਵੇਗਾ?', 'type': 'one', 'options': ['ਮੈਂ ਇਕੱਲਾ', 'ਪਤੀ-ਪਤਨੀ', 'ਪਰਿਵਾਰ ਤੇ ਬੱਚੇ', 'ਦੋਸਤ']}, {'ask': 'ਕਦੋਂ ਜਾਣਾ ਹੈ?', 'type': 'date'}, {'ask': 'ਕਿਹੜੀ ਜਾਣਕਾਰੀ ਚਾਹੀਦੀ ਹੈ?', 'why': 'ਰਿਪੋਰਟ ਇਸੇ ਉੱਤੇ ਬਣੇਗੀ', 'type': 'many', 'options': ['ਹੋਟਲਾਂ ਦੇ ਰੇਟ', 'ਰੇਲ ਦੀਆਂ ਖਾਲੀ ਸੀਟਾਂ', 'ਟੋਲ ਤੇ FASTag', 'ਖਾਣਾ', 'ਮੌਸਮ']}, {'ask': 'ਕੁੱਲ ਬਜਟ ਕਿੰਨਾ ਹੈ?', 'type': 'number'}]})
             if 'now you offer to carry it through' in rules.lower():
@@ -319,8 +320,14 @@ class Plan(http.server.BaseHTTPRequestHandler):
             return self.say({'say': 'Finished', 'result': 'Message: atta ₹210. Known: %s' % ('Shop A: ₹210' in t and 'Shop B' in t)})
         finally: T['busy'] -= 1
     def do_POST(self):
+        if self.path == '/api/v1/chat/completions':
+            q = json.loads(self.rfile.read(int(self.headers['Content-Length']))); m = q['messages']; T['glm'] = T.get('glm', 0) + 1; log('GLM %s key=%s reasoning=%s chars=%d' % (q['model'], self.headers['Authorization'] == 'Bearer or_test', json.dumps(q.get('reasoning')), len(m[1]['content'])))
+            if 'The chapter: Festivals' in m[1]['content'] and not T.get('heal'): return self.out(500, {'error': {'message': 'broken'}})
+            if T['glm'] > 1: return self.out(429, {'error': {'code': 429, 'message': 'Rate limit exceeded: free-models-per-day'}})
+            return self.out(200, {'choices': [{'finish_reason': 'stop', 'message': {'reasoning': 'thinking', 'content': '## GLM ਦਾ ਹਿੱਸਾ\n\nWRITTENBYGLM ' + 'ਸ਼ਾਮ ਨੂੰ ਰੌਸ਼ਨੀ ਸੋਹਣੀ ਹੁੰਦੀ ਹੈ, ਪੈਦਲ ਜਾਓ। ' * 30}}]})
         if self.path == '/openai/v1/chat/completions':
             q = json.loads(self.rfile.read(int(self.headers['Content-Length']))); m = q['messages']; log('QWEN %s key=%s effort=%s chars=%d' % (q['model'], self.headers['Authorization'] == 'Bearer gsk_test', q.get('reasoning_effort'), len(m[0]['content']) + len(m[1]['content'])))
+            if 'The chapter: Festivals' in m[1]['content'] and not T.get('heal'): return self.out(500, {'error': {'message': 'broken'}})
             return self.out(200, {'choices': [{'finish_reason': 'stop', 'message': {'content': '<think>hidden</think>## ਕਵੇਨ ਦਾ ਹਿੱਸਾ\n\nWRITTENBYQWEN ' + 'ਇੱਥੇ ਸਵੇਰੇ ਜਲਦੀ ਪਹੁੰਚੋ, ਭੀੜ ਘੱਟ ਹੁੰਦੀ ਹੈ। ' * 30}}]})
         if self.path == '/login':
             q = self.rfile.read(int(self.headers['Content-Length'])).decode(); ok = 'user=varun-test' in q and 'pass=saved-77' in q; log('LOGIN ok=%s' % ok)
@@ -331,7 +338,7 @@ class Plan(http.server.BaseHTTPRequestHandler):
         rules = b.get('systemInstruction', {'parts': [{'text': ''}]})['parts'][0]['text']
         if 'googleSearch' in json.dumps(b.get('tools', [])):
             log('SEARCH %s' % model); return self.out(200, {'candidates': [{'content': {'parts': [{'text': 'Shop A lists atta 5 kg.'}]}, 'groundingMetadata': {'groundingChunks': [{'web': {'uri': 'http://127.0.0.1:8081/page', 'title': 'shopa.example'}}]}}]})
-        if 'Aladin' in rules or 'You study the apps' in rules or 'You write one part of a chapter' in rules: return self.team(b, rules, b['contents'][0]['parts'][0]['text'])
+        if 'Aladin' in rules or 'You study the apps' in rules or 'You write one part of a chapter' in rules: self.model = model; self.level = (b['generationConfig'].get('thinkingConfig') or {}).get('thinkingLevel'); return self.team(b, rules, b['contents'][0]['parts'][0]['text'])
         p = b['contents'][0]['parts']; t = p[0]['text']; pic = next((x['inlineData']['data'] for x in p if 'inlineData' in x), '')
         if pic: im = Image.open(io.BytesIO(base64.b64decode(pic))); open('plan.jpg', 'wb').write(base64.b64decode(pic))
         screen = t.split('On the screen now:')[1]; planning = 'Make the plan' in t; job = t.split('\n')[0]
