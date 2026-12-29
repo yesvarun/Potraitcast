@@ -179,7 +179,11 @@ ok "then waits for its name" 'saw "^wake listening" 0 60'; adb shell am start -W
 # A TV is connected: the real Smooth Wheel and Portrait Cast, and a second screen
 W=com.yesvarun.smoothwheel
 adb install -g smooth-wheel-7.apk; adb install -g v3.apk; adb shell appops set portrait.cast SYSTEM_ALERT_WINDOW allow
-adb shell settings put secure enabled_accessibility_services $P/$P.IsharaService:$W/$W.WheelService; sleep 5; adb shell input keyevent HOME; sleep 2
+# right after an install Android may ignore the switch, so wait until Smooth Wheel really runs
+for i in 1 2 3 4 5 6; do adb shell settings put secure enabled_accessibility_services $P/$P.IsharaService:$W/$W.WheelService; sleep 5
+  adb shell dumpsys accessibility | tr -d '\n' | grep -oE "Bound services:.{0,1500}" | grep -qi "smooth" && break
+  echo "Smooth Wheel is not running yet, try $i"; adb shell settings put secure enabled_accessibility_services $P/$P.IsharaService; sleep 3; done
+adb shell input keyevent HOME; sleep 2
 tv() { adb shell settings put global overlay_display_devices "$1"; }
 asked() { saw "^tv offer: $1" 0 40; }
 tv 320x200/120
