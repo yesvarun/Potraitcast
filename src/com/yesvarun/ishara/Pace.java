@@ -22,16 +22,20 @@ final class Pace {
     /** The strong models: few questions, taken in their order. The light ones share the work evenly. */
     static boolean big(String m) { return m.equals(Brain.BEST) || m.equals(Brain.SMART); }
 
-    private static synchronized String free(String[] models, boolean paid) {
+    static synchronized void fresh() { USED.clear(); SHUT.clear(); }
+
+    private static synchronized String free(String[] models, boolean paid, boolean wait) {
         long now = SystemClock.elapsedRealtime();
         String best = null;
         int least = Integer.MAX_VALUE;
+        boolean soon = false;
         for (String m : models) {
             if (isFull(m)) continue;
             ArrayDeque<Long> q = USED.computeIfAbsent(m, k -> new ArrayDeque<>());
             while (!q.isEmpty() && now - q.peek() > 60000) q.poll();
             if (paid || big(m) && q.size() < BIG_A_MINUTE) { note(m); return m; }
-            if (big(m)) continue;
+            if (big(m)) { soon = true; continue; }
+            if (soon && wait) return null;                            // a strong one has room again within a minute, and a good plan is worth that
             if (q.size() < FREE_A_MINUTE && q.size() < least) { least = q.size(); best = m; }
         }
         if (best != null) note(best);
@@ -40,9 +44,9 @@ final class Pace {
 
     /** Waits for room and says which model to ask. Null when none has room within the time. */
     static String take(String[] models, boolean paid, long patience, BooleanSupplier stop) {
-        long end = SystemClock.elapsedRealtime() + patience;
+        long begin = SystemClock.elapsedRealtime(), end = begin + patience;
         do {
-            String m = free(models, paid);
+            String m = free(models, paid, SystemClock.elapsedRealtime() - begin < 62000);
             if (m != null) return m;
             SystemClock.sleep(400);
         } while (SystemClock.elapsedRealtime() < end && !stop.getAsBoolean());

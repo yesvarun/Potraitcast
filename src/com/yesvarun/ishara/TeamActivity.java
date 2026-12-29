@@ -84,6 +84,7 @@ public final class TeamActivity extends Activity {
     private void come(Intent i) {
         if (i == null) return;
         if (i.hasExtra("id")) open = i.getLongExtra("id", 0);
+        if (BuildConfig.DEBUG && i.hasExtra("fresh")) Pace.fresh();
         if (BuildConfig.DEBUG && i.hasExtra("order")) { open = team.take(i.getStringExtra("order")).id; if (i.hasExtra("list")) open = 0; }
         if (BuildConfig.DEBUG && i.hasExtra("list")) open = 0;
         if (BuildConfig.DEBUG && i.hasExtra("signin")) startActivity(new Intent(this, SignInActivity.class).putExtra("url", i.getStringExtra("signin")).putExtra("look", i.hasExtra("look")));
