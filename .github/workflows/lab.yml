@@ -8,12 +8,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          for u in csukuangfj csukuangfj2 k2-fsa; do for r in sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-v2-int8-2026-02-05 sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17 sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17; do
-          echo "R $u/$r"; curl -s "https://huggingface.co/api/models/$u/$r/tree/main" | python3 -c "
-          import json,sys
-          for f in json.load(sys.stdin): print('F',f['path'],f['size'],f.get('lfs',{}).get('oid','')) if isinstance(f,dict) else None" 2>/dev/null || true
-          curl -s "https://huggingface.co/api/models/$u/$r" | python3 -c "import json,sys; d=json.load(sys.stdin); print('SHA',d.get('sha'))" || true; done; done
-          curl -sSfLO https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx; sha256sum silero_vad.onnx; ls -l silero_vad.onnx
-          curl -sSfL -o m.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-v2-int8-2026-02-05.tar.bz2; tar xjf m.tar.bz2; cd sherpa-onnx-omni*; ls -l; sha256sum *.*; 
-          curl -sSfL https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-1.13.8.aar -o a.aar; unzip -l a.aar; unzip -q a.aar classes.jar; unzip -l classes.jar | grep -iE 'kotlin_module|Offline(Recog|Stream)'; mkdir k; cd k; unzip -q ../classes.jar; javap -v com/k2fsa/sherpa/onnx/Vad.class | grep -A2 -E 'Metadata' | head; javap -v com/k2fsa/sherpa/onnx/Vad.class | grep -m1 'mv='
-          for a in androidx.webkit:webkit androidx.core:core-ktx com.google.mlkit:translate com.google.mlkit:language-id; do g=${a%%:*}; n=${a##*:}; echo "$a $(curl -s https://dl.google.com/android/maven2/${g//.//}/$n/maven-metadata.xml | grep -E '<release>')"; done
+          curl -s "https://huggingface.co/api/models?search=omnilingual&limit=200" | python3 -c "
+          import json,sys,urllib.request
+          for m in json.load(sys.stdin):
+              i=m['id']
+              if 'onnx' not in i.lower(): continue
+              d=json.load(urllib.request.urlopen('https://huggingface.co/api/models/'+i))
+              t=json.load(urllib.request.urlopen('https://huggingface.co/api/models/'+i+'/tree/main'))
+              print('R',i,d['sha'],[(f['path'],f['size'],f.get('lfs',{}).get('oid','')) for f in t if f['path'].endswith(('.onnx','tokens.txt'))])"
