@@ -4,11 +4,35 @@ on:
     branches: [dubhashiya]
     paths: ['lab/**', '.github/workflows/lab.yml']
 jobs:
-  list:
+  data:
     runs-on: ubuntu-latest
     steps:
-      - env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          ID=$(gh api repos/k2-fsa/sherpa-onnx/releases/tags/asr-models --jq .id)
-          gh api --paginate "repos/k2-fsa/sherpa-onnx/releases/$ID/assets?per_page=100" --jq '.[]|"\(.size/1048576|floor)MB \(.name)"' | grep -viE 'rk3|qnn|ascend|SM8|\.apk|\.wav|zh-en|-en-20|librispeech|gigaspeech|vietnam|-vi-|paraformer|\.en\.' | sort -k2
-          gh api repos/k2-fsa/sherpa-onnx/releases/tags/v1.13.8 --jq '.assets[]|"\(.size/1048576|floor)MB \(.name) \(.digest)"' | grep -E 'aar|\.apk' | head
+      - uses: actions/checkout@v4
+      - run: python3 lab/data.py
+      - uses: actions/upload-artifact@v4
+        with: { name: data, path: data, retention-days: 3 }
+  bench:
+    needs: data
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: nemotron560, m: sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11 }
+          - { n: nemotron560-auto, m: sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11 }
+          - { n: nemotron1120, m: sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-1120ms-int8-2026-06-11 }
+          - { n: omni300, m: sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-v2-int8-2026-02-05 }
+          - { n: cohere-nano, m: sherpa-onnx-cohere-transcribe-2.0-nano-int8 }
+          - { n: sense, m: sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17 }
+          - { n: whisper-tiny, m: sherpa-onnx-whisper-tiny }
+          - { n: whisper-base, m: sherpa-onnx-whisper-base }
+          - { n: whisper-small, m: sherpa-onnx-whisper-small }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: data, path: data }
+      - run: |
+          python3 -m venv v && v/bin/pip -q install sherpa-onnx==1.13.8 soundfile numpy
+          mkdir model && curl -sSfL --retry 3 https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/${{ matrix.m }}.tar.bz2 | tar xj -C model
+          v/bin/python lab/bench.py ${{ matrix.n }}
