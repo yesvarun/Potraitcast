@@ -9,9 +9,6 @@ jobs:
     steps:
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh api --paginate repos/k2-fsa/sherpa-onnx/releases/tags/asr-models --jq '.assets[]|[.size/1048576|floor,.name]|@tsv' > a.txt || true
           ID=$(gh api repos/k2-fsa/sherpa-onnx/releases/tags/asr-models --jq .id)
-          gh api --paginate "repos/k2-fsa/sherpa-onnx/releases/$ID/assets?per_page=100" --jq '.[]|[.size/1048576|floor,.name]|@tsv' | grep -viE 'rk3|qnn|ascend|rk35' | sort -k2
-          gh api repos/k2-fsa/sherpa-onnx/releases/tags/v1.13.8 --jq '.assets[]|select(.name|test("aar"))|[.size/1048576,.name,.digest]|@tsv'
-          for m in tiny base small medium turbo; do for f in encoder.int8.onnx decoder.int8.onnx tokens.txt; do echo "$m $f $(curl -sIL https://huggingface.co/csukuangfj/sherpa-onnx-whisper-$m/resolve/main/$m-$f | grep -i '^content-length' | tail -1)"; done; done
-          curl -sI https://huggingface.co/datasets/google/fleurs/resolve/main/data/ko_kr/audio/dev.tar.gz | head -3
+          gh api --paginate "repos/k2-fsa/sherpa-onnx/releases/$ID/assets?per_page=100" --jq '.[]|"\(.size/1048576|floor)MB \(.name)"' | grep -viE 'rk3|qnn|ascend|SM8|\.apk|\.wav|zh-en|-en-20|librispeech|gigaspeech|vietnam|-vi-|paraformer|\.en\.' | sort -k2
+          gh api repos/k2-fsa/sherpa-onnx/releases/tags/v1.13.8 --jq '.assets[]|"\(.size/1048576|floor)MB \(.name) \(.digest)"' | grep -E 'aar|\.apk' | head
