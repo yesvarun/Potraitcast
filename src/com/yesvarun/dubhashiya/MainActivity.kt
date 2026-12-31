@@ -100,7 +100,9 @@ class MainActivity : Activity() {
         val dock = column(noteRow, chips, row(find.w(lp(0, dp(50), 1f)), go.w(lp(0, dp(50), 1.25f))).w(lp(MATCH, WRAP).pad(t = dp(8))))
             .apply { setPadding(dp(12), dp(6), dp(12), dp(10)); setBackgroundColor(PANEL) }
 
-        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(top, lp(MATCH, WRAP)); addView(middle, lp(MATCH, 0, 1f)); addView(dock, lp(MATCH, WRAP)); fitsSystemWindows = true }
+        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(top, lp(MATCH, WRAP)); addView(middle, lp(MATCH, 0, 1f)); addView(dock, lp(MATCH, WRAP)) }
+        // The system bars are handled by the window; only a camera cutout at the side needs room, and never in full screen.
+        page.setOnApplyWindowInsetsListener { v, i -> val k = if (fullView == null) i.displayCutout else null; v.setPadding(k?.safeInsetLeft ?: 0, 0, k?.safeInsetRight ?: 0, 0); i }
         full = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()); visibility = View.GONE }
         fullToggle = text("", 13, TEXT, true).apply { gravity = Gravity.CENTER; setPadding(dp(14), 0, dp(14), 0); background = shape(0x99000000.toInt(), 22, 0x55FFFFFF); setOnClickListener { toggle() }; visibility = View.GONE; alpha = 0.75f }
         subs = SubtitleView(this) { transcript() }
@@ -272,7 +274,7 @@ class MainActivity : Activity() {
                 if (u.startsWith("intent:")) try { Intent.parseUri(u, 0).getStringExtra("browser_fallback_url")?.takeIf { it.startsWith("http") }?.let { v.loadUrl(it) } } catch (_: Exception) {}
                 return true
             }
-            override fun onPageStarted(v: WebView, u: String, f: android.graphics.Bitmap?) { frames.clear(); subs.under = 0f; bar.visibility = View.VISIBLE; Session.newPage() }
+            override fun onPageStarted(v: WebView, u: String, f: android.graphics.Bitmap?) { frames.clear(); subs.under = 0f; Session.playing = false; bar.visibility = View.VISIBLE; Session.newPage() }
             override fun doUpdateVisitedHistory(v: WebView, u: String, again: Boolean) { if (!address.hasFocus() && home.visibility != View.VISIBLE) address.setText(u) }
             override fun onPageFinished(v: WebView, u: String) { bar.visibility = View.INVISIBLE; remember(v.url ?: u, v.title ?: "") }
             override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean { Session.stop(); (v.parent as? ViewGroup)?.removeView(v); v.destroy(); recreate(); return true }
@@ -313,6 +315,8 @@ class MainActivity : Activity() {
             "caps" -> Session.captions(o.optString("lang"), o.optString("label").take(40))
             "cap" -> Session.caption(o.optString("text").take(600), o.optString("lang"))
             "seek" -> Session.jumped()
+            "playing" -> Session.playing = true
+            "paused" -> Session.playing = false
             "rect" -> if (mainFrame) subs.under = o.optDouble("y", 0.0).toFloat().let { if (it in 0.1f..0.8f) it else 0f }
         }
     }
@@ -331,7 +335,7 @@ class MainActivity : Activity() {
         val v = fullView ?: return
         fullView = null; full.removeView(v); full.visibility = View.GONE; fullToggle.visibility = View.GONE; fullDone?.onCustomViewHidden(); fullDone = null
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        window.insetsBars(true); subs.wide = false; fit()
+        window.insetsBars(true); subs.wide = false; root.requestApplyInsets(); fit()
     }
     @Suppress("DEPRECATION")
     private fun Window.insetsBars(show: Boolean) {

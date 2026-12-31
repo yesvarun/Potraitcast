@@ -21,6 +21,8 @@ object Session {
     var sure = 0f; private set
     var detecting = false; private set
     val history = ArrayList<Line>()
+    var playing = false                               // as far as the page tells us
+    private const val NOPLAY = "Press play. Subtitles start with the video."
     var onChange: () -> Unit = {}                     // buttons and status
     var onLine: (before: String, now: String, original: String) -> Unit = { _, _, _ -> }
     var askPage: () -> Unit = {}                      // tell the page's script to start or stop
@@ -80,10 +82,10 @@ object Session {
     private fun waitingWords() = if (lang == null) "Listening for the language" else "Listening to ${Langs.name(lang)}"
     private var startedAt = 0L
     @Volatile private var loudAt = 0L
-    private val quiet = Runnable { if (mode == Mode.LISTENING && loudAt == 0L) say("No sound from the video yet. Press play and make sure it is not muted.") }
+    private val quiet = Runnable { if (mode == Mode.LISTENING && loudAt == 0L) say(if (playing) "The video plays but no sound comes. Make sure it is not muted." else NOPLAY) }
 
     fun sound(s: FloatArray) {
-        if (loudAt == 0L && s.any { it > 0.003f || it < -0.003f }) { loudAt = SystemClock.elapsedRealtime(); main.post { if (mode == Mode.LISTENING && note?.text?.startsWith("No sound") == true) say(waitingWords()) } }
+        if (loudAt == 0L && s.any { it > 0.003f || it < -0.003f }) { loudAt = SystemClock.elapsedRealtime(); main.post { if (mode == Mode.LISTENING && note?.text?.let { it == NOPLAY || it.startsWith("The video plays") } == true) say(waitingWords()) } }
         ear?.feed(s)
     }
 
@@ -162,7 +164,7 @@ object Session {
         if (mode == Mode.LOOKING) { mode = Mode.CAPTIONS; main.removeCallbacks(looked); capSeen = false
             say("Using the video's own captions" + if (label.isNotBlank()) " ($label)" else "")
             val n = note
-            main.postDelayed({ if (note === n) { if (capSeen) say(null) else say("Using the video's own captions. None are showing yet.", "Listen instead") { listen() } } }, 9000) }
+            main.postDelayed({ if (note === n) { if (capSeen) say(null) else if (!playing) say(NOPLAY) else say("Using the video's own captions. None are showing yet.", "Listen instead") { listen() } } }, 9000) }
         if (mode == Mode.CAPTIONS) { val l = Langs.norm(lang); if (source == "auto" && Langs.of(l) != null && l != "" && !detecting) settleQuietly(l) }
     }
     private var capSeen = false
@@ -176,7 +178,7 @@ object Session {
         if (!grows && capText.isNotEmpty()) { remember(capText); seg++; before = "" ; now = "" }
         capText = text
         if (text.isBlank()) { main.postDelayed(clearSoon, 700); return }
-        capSeen = true
+        capSeen = true; if (note?.text == NOPLAY) say(null)
         val flat = text.replace('\n', ' ')
         learn(flat, !grows); translate(flat, false)
     }

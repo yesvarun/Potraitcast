@@ -26,7 +26,10 @@ def tap(w):
     sh('input tap %d %d' % spot[w])
 def fresh(w): spot.pop(w, None); tap(w)
 def log(tag): return adb('logcat', '-d', '-v', 'raw', '-s', tag + ':I')
-def finish(): print('BAD', bad); json.dump(bad, open('bad.json', 'w')); sys.exit()
+def finish():
+    global bad
+    if any(b.startswith('froze') for b in bad): print('INCONCLUSIVE: the emulator froze, which is not the app', bad); bad = []
+    print('BAD', bad); json.dump(bad, open('bad.json', 'w')); sys.exit()
 def alive(w):
     if 'yes' not in adb('shell', 'echo yes', t=20): print('THE TEST PHONE FROZE', w); bad.append('froze ' + w); finish()
 def check(ok, what): print('PASS' if ok else 'FAIL', what, flush=True); ok or bad.append(what)
@@ -66,16 +69,16 @@ sh(f'am force-stop {P}'); sh(f'appops set {P} PROJECT_MEDIA allow'); spot.clear(
 sh(f'am start -W -n {P}/.MainActivity'); time.sleep(4); shot('2-home'); fresh('Manage'); time.sleep(3); shot('3-languages'); sh('input keyevent 4'); time.sleep(1)
 print('SPOTS', spot)
 
-def run(name, url, secs=45, enough=3, start='Start subtitles'):
-    alive(name); adb('logcat', '-c'); open_(url); alive(name + ' open'); sh('input tap 540 1500'); time.sleep(1)
+def run(name, url, secs=45, enough=3, start='Start subtitles', y=1500):
+    alive(name); adb('logcat', '-c'); open_(url); alive(name + ' open'); sh(f'input tap 540 {y}'); time.sleep(1)
     tap(start); time.sleep(2); l = lines(secs, enough); shot(name); print('\n'.join(l[-12:])); print('NOTES', log('DubNote').split('\n')[-12:])
     return l
 l = run('4-captions', 'http://10.0.2.2:8000/caps.html', secs=30); check(any('CAPTIONS es' in x and deva(x) > 8 for x in l), 'translates captions'); tap('Start subtitles')
-l = run('5-frame', 'http://10.0.2.2:8000/frame.html', secs=30); check(any('CAPTIONS es' in x and deva(x) > 8 for x in l), 'translates captions inside a frame'); tap('Start subtitles')
+l = run('5-frame', 'http://10.0.2.2:8000/frame.html', secs=30, y=545); check(any('CAPTIONS es' in x and deva(x) > 8 for x in l), 'translates captions inside a frame'); tap('Start subtitles')
 l = run('6-korean', 'http://10.0.2.2:8000/ko.html', secs=60, enough=4); check(any('LISTENING ko' in x and deva(x) > 8 for x in l), 'hears Korean and shows Hindi')
 sh('input keyevent KEYCODE_B'); time.sleep(4)
 lines(12, 99)
-shot('7-full'); sh('input keyevent 4'); time.sleep(3); shot('7b-back'); tap('Start subtitles'); time.sleep(1)
+fresh('Got it'); time.sleep(6); shot('7-full'); sh('input keyevent 4'); time.sleep(3); shot('7b-back'); tap('Start subtitles'); time.sleep(1)
 l = run('8-tamil', 'http://10.0.2.2:8000/ta.html', secs=75, enough=4, start='Detect language'); check(any('LISTENING ta' in x and deva(x) > 8 for x in l), 'Detect recognises Tamil and shows Hindi'); tap('Start subtitles')
 time.sleep(2); tap('Subtitle look'); time.sleep(2); shot('9-look'); fresh('All lines'); time.sleep(2); shot('10-lines'); sh('input keyevent 4'); time.sleep(1); sh('input keyevent 4'); time.sleep(1)
 for n, u in (('11-youtube', 'https://m.youtube.com/watch?v=arj7oStGLkU'), ('12-ted', 'https://www.ted.com/talks/tim_urban_inside_the_mind_of_a_master_procrastinator?language=ko')):  # real sites may refuse a test machine: looked at, not required

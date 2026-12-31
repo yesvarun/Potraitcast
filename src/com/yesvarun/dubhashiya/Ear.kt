@@ -15,6 +15,7 @@ class Ear(private val c: Context, private val said: (text: String, final: Boolea
     private val waiting = AtomicInteger(0)          // samples still in the queue
     private var omni: OfflineRecognizer? = null
     private var sense: OfflineRecognizer? = null
+    private var senseLang = ""                      // the sharper pack is told the language when it is opened
     private var vad: Vad? = null
     @Volatile var lang: String? = null              // null while the language is not known yet
     @Volatile private var closed = false
@@ -40,13 +41,14 @@ class Ear(private val c: Context, private val said: (text: String, final: Boolea
     private fun load(p: Pack): OfflineRecognizer {
         val m = Packs.file(c, p, "model.onnx").path
         val mc = OfflineModelConfig(tokens = Packs.file(c, p, "tokens.txt").path, numThreads = 4)
-        if (p === Packs.omni) mc.omnilingual = OfflineOmnilingualAsrCtcModelConfig(m) else mc.senseVoice = OfflineSenseVoiceModelConfig(model = m)
+        if (p === Packs.omni) mc.omnilingual = OfflineOmnilingualAsrCtcModelConfig(m) else mc.senseVoice = OfflineSenseVoiceModelConfig(model = m, language = senseLang)
         return OfflineRecognizer(null, OfflineRecognizerConfig(modelConfig = mc))
     }
 
     private fun mouth(): OfflineRecognizer {
-        if (lang in CJK && sense == null && Packs.ready(c, Packs.sense)) sense = try { load(Packs.sense) } catch (e: Throwable) { null }
-        return (if (lang in CJK) sense else null) ?: omni ?: sense!!
+        val l = lang
+        if (l in CJK && (sense == null || senseLang != l) && Packs.ready(c, Packs.sense)) { sense?.release(); senseLang = l!!; sense = try { load(Packs.sense) } catch (e: Throwable) { null } }
+        return (if (l in CJK) sense else null) ?: omni ?: sense!!
     }
 
     fun hear(s: FloatArray): String {

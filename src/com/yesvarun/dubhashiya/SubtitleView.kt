@@ -51,7 +51,7 @@ class SubtitleView(c: Context, private val tapped: () -> Unit) : FrameLayout(c) 
     }
 
     fun show(b: String, n: String, o: String) {
-        before.text = b; now.text = n; orig.text = o
+        before.text = b; now.text = n; orig.text = if (o.length > 110) "…" + o.takeLast(105).substringAfter(' ') else o
         before.visibility = if (b.isEmpty()) View.GONE else View.VISIBLE
         before.setTextColor(if (n.isEmpty()) YELLOW else 0xB3FFE14D.toInt())
         now.visibility = if (n.isEmpty()) View.GONE else View.VISIBLE
