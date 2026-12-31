@@ -49,7 +49,7 @@ def chrf(h, r):
 
 adb('logcat', '-G', '16M'); adb('install', '-r', 'debug.apk', t=240)
 for p in ('RECORD_AUDIO', 'POST_NOTIFICATIONS'): sh(f'pm grant {P} android.permission.{p}')
-sh('settings put global window_animation_scale 0; settings put global transition_animation_scale 0'); sh('input keyevent 82')
+sh('settings put global hide_error_dialogs 1; settings put global window_animation_scale 0; settings put global transition_animation_scale 0'); sh('input keyevent 82')
 sh(f'am start -W -n {P}/.MainActivity'); time.sleep(5); shot('1-first'); check(any('Listening packs' in n[0] for n in nodes()), 'first start opens the languages screen')
 sh(f'am force-stop {P}'); langs = 'ko,ja,zh,es,fr,de,ru,tr,ar,fa,ur,ta,te,kn,bn' if LAB else 'ko,es,ta'
 sh(f"am start -n {P}/.LabActivity --es langs {langs} --ez hear {str(LAB).lower()}")

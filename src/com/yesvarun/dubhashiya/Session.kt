@@ -151,11 +151,21 @@ object Session {
 
     // ---- words coming in
 
+    private var carry = ""
+    private val flush = Runnable { val t = carry; carry = ""; if (t.isNotEmpty() && mode == Mode.LISTENING) translate(t, true) }
+
     fun heard(text: String, final: Boolean) {
         if (mode != Mode.LISTENING) return
         learn(text, final)
-        lang?.let { if (!Langs.fits(text, it)) return }
-        translate(text, final)
+        val l = lang
+        if (l != null && !Langs.fits(text, l)) return
+        val all = if (carry.isEmpty()) text else if (l == "ja" || l == "zh") carry + text else "$carry $text"
+        main.removeCallbacks(flush)
+        // A pause after a comma or a few words is not the end of the sentence. Wait for the rest: whole sentences translate far better.
+        val words = all.count { it.isLetter() }
+        if (final && l != null && all.length < 160 && (all.last() in ",，、،" || words < if (l in Ear.CJK) 8 else 16)) {
+            carry = all; translate(all, false); main.postDelayed(flush, 2500)
+        } else { if (final) carry = ""; translate(all, final) }
         if (note?.text?.startsWith("Listening to") == true) say(null)
     }
 
@@ -226,5 +236,5 @@ object Session {
     }
     private val clearSoon = Runnable { wipeLines() }
     private fun wipeLines() { before = ""; now = ""; orig = ""; onLine("", "", "") }
-    private fun wipe() { finals.clear(); live = null; seg++; capText = ""; wipeLines() }
+    private fun wipe() { main.removeCallbacks(flush); carry = ""; finals.clear(); live = null; seg++; capText = ""; wipeLines() }
 }
