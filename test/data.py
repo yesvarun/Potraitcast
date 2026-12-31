@@ -2,27 +2,29 @@
 import urllib.request, tarfile, csv, io, os, subprocess, json
 L = dict(ko='ko_kr', ja='ja_jp', zh='cmn_hans_cn', es='es_419', fr='fr_fr', de='de_de', ru='ru_ru', tr='tr_tr', ar='ar_eg', fa='fa_ir', ur='ur_pk', ta='ta_in', te='te_in', kn='kn_in', bn='bn_in', en='en_us')
 B = 'https://huggingface.co/datasets/google/fleurs/resolve/main/data/'
-os.makedirs('clips', exist_ok=True); os.makedirs('site', exist_ok=True); os.makedirs('wav', exist_ok=True); refs = {}
+os.makedirs('site/clips', exist_ok=True); os.makedirs('site', exist_ok=True); os.makedirs('wav', exist_ok=True); refs = {}
 ff = lambda *a: subprocess.run(['ffmpeg', '-v', 'error', '-y', *a], check=True)
 for k, v in L.items():
     t = urllib.request.urlopen(B + v + '/dev.tsv').read().decode()
-    ref = {r[1]: r[2] for r in csv.reader(io.StringIO(t), delimiter='\t', quoting=csv.QUOTE_NONE) if len(r) > 3}; n = 0
+    rows = [r for r in csv.reader(io.StringIO(t), delimiter='\t', quoting=csv.QUOTE_NONE) if len(r) > 3]; ref = {r[1]: (r[2], r[0]) for r in rows}; n = 0
     with tarfile.open(fileobj=urllib.request.urlopen(B + v + '/audio/dev.tar.gz'), mode='r|gz') as z:
         for m in z:
             b = os.path.basename(m.name)
             if m.isfile() and b in ref:
                 open(f'wav/{k}_{n}.wav', 'wb').write(z.extractfile(m).read()); refs[f'{k}_{n}'] = ref[b]
-                if n < 3: ff('-i', f'wav/{k}_{n}.wav', '-ar', '16000', '-ac', '1', '-f', 's16le', f'clips/{k}_{n}.pcm')
+                if n < 3: ff('-i', f'wav/{k}_{n}.wav', '-ar', '16000', '-ac', '1', '-f', 's16le', f'site/clips/{k}_{n}.pcm')
                 n += 1
                 if n == 5: break
-json.dump(refs, open('refs.json', 'w'), ensure_ascii=False)
+open('site/clips/list.txt', 'w').write('\n'.join(sorted(os.listdir('site/clips'))))
+hi = {r[0]: r[2] for s in ('train', 'dev', 'test') for r in csv.reader(io.StringIO(urllib.request.urlopen(B + f'hi_in/{s}.tsv').read().decode()), delimiter='\t', quoting=csv.QUOTE_NONE) if len(r) > 3}
+json.dump({k: hi.get(v[1], '') for k, v in refs.items()}, open('refs.json', 'w'), ensure_ascii=False)
 def video(k):
     open('l.txt', 'w').write(''.join(f"file 'wav/{k}_{i}.wav'\n" for i in range(5)))
     ff('-f', 'concat', '-i', 'l.txt', '-ar', '48000', 'a.wav')
     ff('-f', 'lavfi', '-i', 'gradients=s=640x360:r=15:c0=0x203040:c1=0x806040', '-i', 'a.wav', '-shortest', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-c:a', 'aac', '-movflags', '+faststart', f'site/{k}.mp4')
 for k in ('ko', 'es', 'ta'): video(k)
 S = '<style>body{margin:0;font:18px sans-serif;background:#fff}video,iframe{width:100%;aspect-ratio:16/9;border:0;display:block}button{font-size:22px;margin:16px;padding:14px 24px}</style><meta name=viewport content="width=device-width">'
-J = "<button onclick=\"document.querySelector('video').play()\">PLAYIT</button><button onclick=\"document.querySelector('video').requestFullscreen()\">BIGGER</button><p>Text of the page goes on here under the video.</p>"
+J = "<p style='padding:16px'>Text of the page goes on here under the video.</p><script>onkeydown=function(e){var v=document.querySelector('video');if(e.key=='p')v.play();if(e.key=='b')v.requestFullscreen()}</script><div onclick=\"document.querySelector('video').play()\" style='height:60vh'></div>"
 for k in ('ko', 'es', 'ta'): open(f'site/{k}.html', 'w').write(f'<title>Test {k}</title>{S}<video playsinline controls src={k}.mp4></video>{J}')
 vtt = 'WEBVTT\n\n00:00.000 --> 00:05.000\nBuenos días, amigos. <i>Hoy</i> vamos a cocinar pescado.\n\n00:05.500 --> 00:11.000\nPrimero, cortamos las cebollas y los tomates.\n\n00:11.500 --> 00:40.000\nDespués ponemos todo en la olla durante veinte minutos.\n'
 open('site/caps.vtt', 'w').write(vtt)

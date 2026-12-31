@@ -1,0 +1,20 @@
+name: Dubhashiya lab
+on:
+  push:
+    branches: [dubhashiya]
+    paths: ['lab/**', '.github/workflows/lab.yml']
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: omni-v1, u: csukuangfj/sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-int8-2025-11-12/resolve/6abf1ece20cd2308bdb7d13cd78ec1c44fa4c094 }
+          - { n: omni-v2-ovos, u: OpenVoiceOS-Model-Exports/omnilingual-asr-ctc-300m-onnx/resolve/98c94f141593f68cbd5f180d267ca9b8e92f2a3f }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m venv v && v/bin/pip -q install sherpa-onnx==1.13.8 soundfile numpy
+          mkdir model && for f in model.int8.onnx tokens.txt; do curl -sSfL --retry 3 -o model/$f https://huggingface.co/${{ matrix.u }}/$f; done; sha256sum model/*
+          python3 lab/data.py && v/bin/python lab/bench.py ${{ matrix.n }}

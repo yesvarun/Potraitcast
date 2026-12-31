@@ -28,7 +28,14 @@ class LabActivity : Activity() {
         wait()
     }
     private fun hear() {
-        val clips = File(getExternalFilesDir(null), "clips").listFiles()!!.filter { it.name.endsWith(".pcm") }.sortedBy { it.name }
+        val dir = File(cacheDir, "clips").apply { mkdirs() }
+        Thread {
+            val names = java.net.URL("http://10.0.2.2:8000/clips/list.txt").readText().trim().lines()
+            val clips = names.map { n -> File(dir, n).apply { writeBytes(java.net.URL("http://10.0.2.2:8000/clips/$n").readBytes()) } }
+            main.post { go(clips) }
+        }.start()
+    }
+    private fun go(clips: List<File>) {
         val ear = Ear(this, { _, _ -> }, { log("trouble $it") })
         fun next(i: Int) {
             if (i >= clips.size) { log("DONE"); return }
@@ -39,7 +46,8 @@ class LabActivity : Activity() {
                 main.post { Tr.identify(first) { code, conf ->
                     Thread {
                         ear.lang = want; val t0 = System.currentTimeMillis(); val t = ear.hear(s); val dt = System.currentTimeMillis() - t0
-                        main.post { Tr.translate(t, want, "hi") { hi -> log("CLIP $want guess=$code ${"%.2f".format(conf)} ${dt}ms/${s.size / 16}ms | $t | $hi"); next(i + 1) } }
+                        main.post { Tr.translate(t, want, "hi") { hi -> Tr.translate(Langs.stop(t, want), want, "hi") { h2 ->
+                            log("CLIP ${f.name.removeSuffix(".pcm")} guess=$code ${"%.2f".format(conf)} ${dt}ms/${s.size / 16}ms | $t | $hi | $h2"); next(i + 1) } } }
                     }.start()
                 } }
             }.start()

@@ -29,6 +29,8 @@ fun Context.text(s: CharSequence, size: Number = 15, color: Int = TEXT, bold: Bo
     text = s; setTextSize(TypedValue.COMPLEX_UNIT_SP, size.toFloat()); setTextColor(color)
     typeface = if (bold) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.create("sans-serif", Typeface.NORMAL)
 }
+/** Sets text only when it differs, so nothing is redrawn for no reason. */
+fun TextView.put(s: CharSequence) { if (text.toString() != s.toString()) text = s }
 /** Every button is at least 48dp tall and says what it does. */
 fun Context.button(s: String, main: Boolean = false, tap: () -> Unit) = text(s, 15, if (main) INK else TEXT, true).apply {
     gravity = Gravity.CENTER; minHeight = dp(48); setPadding(dp(16), dp(6), dp(16), dp(6))

@@ -150,7 +150,9 @@ object Session {
 
     fun heard(text: String, final: Boolean) {
         if (mode != Mode.LISTENING) return
-        learn(text, final); translate(text, final)
+        learn(text, final)
+        lang?.let { if (!Langs.fits(text, it)) return }
+        translate(text, final)
         if (note?.text?.startsWith("Listening to") == true) say(null)
     }
 
@@ -202,7 +204,7 @@ object Session {
         if (busy) return
         val j = finals.removeFirstOrNull() ?: live?.also { live = null } ?: return
         busy = true
-        Tr.translate(j.text, j.from, target) { t ->
+        Tr.translate(if (j.final) Langs.stop(j.text, j.from) else j.text, j.from, target) { t ->
             busy = false
             if (mode != Mode.OFF && (j.final || j.seg == seg)) {
                 if (j.final) { if (t != null) { before = t; keep(j.text, t) }; if (j.seg == seg - 1) { now = ""; orig = j.text } }

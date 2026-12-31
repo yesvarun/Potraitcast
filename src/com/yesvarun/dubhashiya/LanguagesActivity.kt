@@ -80,15 +80,15 @@ class LanguagesActivity : Activity() {
             val s = Packs.state(this, p)
             bar.visibility = if (s.s == Packs.S.LOADING) View.VISIBLE else View.GONE; bar.progress = (s.part * 1000).toInt()
             state.setTextColor(when (s.s) { Packs.S.READY -> GREEN; Packs.S.FAILED -> RED; else -> DIM })
-            state.text = when (s.s) {
+            state.put(when (s.s) {
                 Packs.S.READY -> "Ready, ${Packs.mb(p.size)}"
                 Packs.S.LOADING -> s.why.ifEmpty { "${Packs.mb((p.size * s.part).toLong())} of ${Packs.mb(p.size)}. You can leave the app; it goes on." }
                 Packs.S.CHECKING -> "Checking the file"; Packs.S.FAILED -> s.why; Packs.S.NONE -> Packs.mb(p.size)
-            }
-            b.text = when (s.s) { Packs.S.READY -> "Remove"; Packs.S.LOADING -> "Cancel"; Packs.S.FAILED -> "Try again"; else -> "Download" }
+            })
+            b.put(when (s.s) { Packs.S.READY -> "Remove"; Packs.S.LOADING -> "Cancel"; Packs.S.FAILED -> "Try again"; else -> "Download" })
             b.visibility = if (s.s == Packs.S.CHECKING) View.GONE else View.VISIBLE
             val strong = s.s == Packs.S.FAILED || s.s == Packs.S.NONE && p === Packs.omni
-            b.background = press(if (strong) YELLOW else RAISED, 12, if (strong) 0 else EDGE); b.setTextColor(if (strong) INK else TEXT)
+            if (b.tag != strong) { b.tag = strong; b.background = press(if (strong) YELLOW else RAISED, 12, if (strong) 0 else EDGE); b.setTextColor(if (strong) INK else TEXT) }
             act = {
                 when (s.s) {
                     Packs.S.READY -> sheet("Remove this pack?") { x, d ->

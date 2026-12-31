@@ -90,6 +90,24 @@ object Langs {
         return null
     }
 
+    /** False when words came out in letters this language is not written in: the ear misheard. */
+    fun fits(text: String, code: String): Boolean {
+        val letters = text.codePoints().toArray().filter { Character.isLetter(it) }.map { Character.UnicodeScript.of(it) }
+        if (letters.isEmpty()) return false
+        val ok: Set<Character.UnicodeScript> = when (code) {
+            "ja" -> setOf(Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA)
+            "hi", "mr" -> setOf(Character.UnicodeScript.DEVANAGARI)
+            "ur" -> setOf(Character.UnicodeScript.DEVANAGARI, Character.UnicodeScript.ARABIC)
+            "ar", "fa" -> setOf(Character.UnicodeScript.ARABIC)
+            "ru", "uk", "bg", "mk", "be" -> setOf(Character.UnicodeScript.CYRILLIC)
+            else -> setOf(scripts.firstOrNull { it.second == code }?.first ?: Character.UnicodeScript.LATIN)
+        }
+        return letters.count { it in ok } >= letters.size * 0.5
+    }
+
+    /** Heard sentences often lack a full stop; the translator does better with one. */
+    fun stop(text: String, code: String) = if (text.last() in ".?!。？！।؟…,") text else text + when (code) { "ja", "zh" -> "。"; "hi", "mr" -> "।"; "ur" -> "۔"; else -> "." }
+
     private val scripts = listOf(
         Character.UnicodeScript.HANGUL to "ko", Character.UnicodeScript.HAN to "zh", Character.UnicodeScript.THAI to "th",
         Character.UnicodeScript.TAMIL to "ta", Character.UnicodeScript.TELUGU to "te", Character.UnicodeScript.KANNADA to "kn",

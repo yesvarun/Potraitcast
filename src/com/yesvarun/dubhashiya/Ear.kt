@@ -30,7 +30,7 @@ class Ear(private val c: Context, private val said: (text: String, final: Boolea
     fun open(ready: () -> Unit) = h.post {
         try {
             if (vad == null) vad = Vad(c.assets, VadModelConfig(sileroVadModelConfig = SileroVadModelConfig(
-                model = "silero_vad.onnx", threshold = 0.4f, minSilenceDuration = 0.35f, minSpeechDuration = 0.2f, windowSize = W, maxSpeechDuration = 8f)))
+                model = "silero_vad.onnx", threshold = 0.4f, minSilenceDuration = 0.55f, minSpeechDuration = 0.2f, windowSize = W, maxSpeechDuration = 12f)))
             if (omni == null && Packs.ready(c, Packs.omni)) omni = load(Packs.omni)
             if (omni == null && sense == null && Packs.ready(c, Packs.sense)) sense = load(Packs.sense)
             if (omni == null && sense == null) trouble("Download the listening pack first.") else ready()
