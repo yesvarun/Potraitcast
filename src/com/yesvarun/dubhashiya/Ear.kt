@@ -60,7 +60,17 @@ class Ear(private val c: Context, private val said: (text: String, final: Boolea
     fun feed(s: FloatArray) {
         if (closed) return
         waiting.addAndGet(s.size)
-        h.post { waiting.addAndGet(-s.size); if (!closed && vad != null) try { take(s) } catch (e: Throwable) { Log.e("Dubhashiya", "hear", e) } }
+        h.post { waiting.addAndGet(-s.size); if (!closed && vad != null) try { take(s) } catch (e: Throwable) { Log.e("Dubhashiya", "hear", e); again() } }
+    }
+
+    private var falls = 0
+    /** Hearing failed, most likely for want of memory: start with fresh models, and give up only if that keeps failing. */
+    private fun again() {
+        n = 0; seen = 0; from = 0; speaking = false
+        omni?.release(); sense?.release(); omni = null; sense = null; senseLang = ""
+        if (++falls > 3) { closed = true; trouble("Listening stopped: the phone is short of memory. Close other apps and tap Start again."); return }
+        try { if (Packs.ready(c, Packs.omni)) omni = load(Packs.omni) } catch (e: Throwable) { Log.e("Dubhashiya", "again", e) }
+        if (omni == null) { closed = true; trouble("The listening pack could not be opened. Delete it and download it again.") }
     }
 
     private fun take(s: FloatArray) {
