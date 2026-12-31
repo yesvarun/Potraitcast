@@ -9,7 +9,7 @@ import com.k2fsa.sherpa.onnx.*
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Turns sound into words on the phone. Sound goes in with [feed]; words come out on the ear's own thread. */
-class Ear(private val c: Context, private val said: (text: String, final: Boolean) -> Unit, private val trouble: (String) -> Unit) {
+class Ear(private val c: Context, private val brisk: Boolean, private val said: (text: String, final: Boolean, sound: FloatArray?) -> Unit, private val trouble: (String) -> Unit) {
     private val thread = HandlerThread("ear").apply { start() }
     private val h = Handler(thread.looper)
     private val waiting = AtomicInteger(0)          // samples still in the queue
@@ -31,7 +31,9 @@ class Ear(private val c: Context, private val said: (text: String, final: Boolea
     fun open(ready: () -> Unit) = h.post {
         try {
             if (vad == null) vad = Vad(c.assets, VadModelConfig(sileroVadModelConfig = SileroVadModelConfig(
-                model = "silero_vad.onnx", threshold = 0.4f, minSilenceDuration = 0.55f, minSpeechDuration = 0.2f, windowSize = W, maxSpeechDuration = 12f)))
+                model = "silero_vad.onnx", threshold = 0.4f,
+                // Shorter pieces when a proofreader joins them up again: its lines then come sooner.
+                minSilenceDuration = if (brisk) 0.4f else 0.55f, minSpeechDuration = 0.2f, windowSize = W, maxSpeechDuration = if (brisk) 7f else 12f)))
             if (omni == null && Packs.ready(c, Packs.omni)) omni = load(Packs.omni)
             if (omni == null && sense == null && Packs.ready(c, Packs.sense)) sense = load(Packs.sense)
             if (omni == null && sense == null) trouble("Download the listening pack first.") else ready()
@@ -85,13 +87,13 @@ class Ear(private val c: Context, private val said: (text: String, final: Boolea
         while (!v.empty()) {
             val seg = v.front().samples; v.pop()
             speaking = false; n = 0; seen = 0; from = 0
-            if (seg.size >= 4000) { val t = hear(seg); if (t.count { it.isLetter() } > 1) said(t, true) }
+            if (seg.size >= 4000) { val t = hear(seg); if (t.count { it.isLetter() } > 1) said(t, true, if (brisk) seg else null) }
         }
         val now = SystemClock.elapsedRealtime()
         // Words so far, while the sentence is still going. Skipped when the phone is falling behind.
         if (speaking && n - from >= 14000 && now - lastPart >= maxOf(700L, cost * 2) && waiting.get() < 16000) {
             val t = hear(buf.copyOfRange(from, n)); lastPart = SystemClock.elapsedRealtime()
-            if (t.count { it.isLetter() } > 1) said(t, false)
+            if (t.count { it.isLetter() } > 1) said(t, false, null)
         }
     }
 

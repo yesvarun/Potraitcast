@@ -88,8 +88,13 @@ if 'Got it' in spot: tap('Got it')
 time.sleep(6); shot('7-full'); sh('input keyevent 4'); time.sleep(3); shot('7b-back'); tap('Start subtitles'); time.sleep(1)
 l = run('8-tamil', 'http://10.0.2.2:8000/ta.html', secs=75, enough=4, start='Detect language'); check(any('LISTENING ta' in x and deva(x) > 8 for x in l), 'Detect recognises Tamil and shows Hindi'); tap('Start subtitles')
 time.sleep(2); tap('Subtitle look'); time.sleep(2); shot('9-look'); fresh('All lines'); time.sleep(2); shot('10-lines'); sh('input keyevent 4'); time.sleep(1); sh('input keyevent 4'); time.sleep(1)
-for n, u in (('11-youtube', 'https://m.youtube.com/watch?v=arj7oStGLkU'), ('12-ted', 'https://www.ted.com/talks/tim_urban_inside_the_mind_of_a_master_procrastinator?language=ko')):  # real sites may refuse a test machine: looked at, not required
-    if 'yes' not in adb('shell', 'echo yes', t=20): print('froze before', n); break
-    adb('logcat', '-c'); open_(u); time.sleep(14); sh('input tap 540 620'); time.sleep(4); shot(n); tap('Start subtitles'); time.sleep(16); shot(n + 'b'); print(n, log('DubNote')[-700:], log('DubLine')[-1200:]); tap('Start subtitles'); time.sleep(1)
+# The proofreader, with a stand-in for Gemini
+sh(f'am force-stop {P}'); sh(f"am start -W -n {P}/.LabActivity --es gbase http://10.0.2.2:8002 --es gkey AIzaTEST0123456789012345"); time.sleep(3); sh(f'am force-stop {P}')
+good = 'परखी हुई पंक्ति'
+l = run('21-checked-captions', 'http://10.0.2.2:8000/caps.html', secs=24, enough=6); check(any('CAPTIONS es' in x and good + ' Primero' in x for x in l), 'proofreads captions'); tap('Start subtitles')
+l = run('22-checked-tube', 'http://10.0.2.2:8000/tube.html?v=abc123', secs=24, enough=8); check(any('CAPTIONS es' in x and good in x for x in l), 'proofreads a caption file fetched by the player'); tap('Start subtitles')
+l = run('23-checked-korean', 'http://10.0.2.2:8000/ko.html', secs=60, enough=9); check(any('LISTENING' in x and 'checked' in x and good in x for x in l), 'proofreads speech'); tap('Start subtitles')
+time.sleep(1); tap('Subtitle look'); time.sleep(2); shot('24-look'); fresh('Live proofreading: on'); time.sleep(2); shot('25-key'); sh('input keyevent 4'); time.sleep(1); sh('input keyevent 4')
+g = open('gemini.txt').read(); print(g[-7000:]); check('sound=1' in g, 'sends the sound'); check('gemini-3.1-flash-lite' in g, 'uses the spare model when the first is full'); check('AIza' not in log('DubNote') + adb('logcat', '-d', '-s', 'Dubhashiya'), 'never logs the key')
 crash = adb('logcat', '-d', '-b', 'crash'); print(crash[-3000:]); check(P not in crash, 'no crash')
 finish()

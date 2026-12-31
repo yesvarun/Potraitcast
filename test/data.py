@@ -30,3 +30,10 @@ vtt = 'WEBVTT\n\n00:00.000 --> 00:05.000\nBuenos días, amigos. <i>Hoy</i> vamos
 open('site/caps.vtt', 'w').write(vtt)
 open('site/caps.html', 'w').write(f'<title>Captions</title>{S}<video playsinline controls src=es.mp4><track kind=subtitles srclang=es label="Español" src=caps.vtt></video>{J}')
 open('site/frame.html', 'w').write(f'<title>Framed</title>{S}<iframe allow="autoplay;fullscreen" src="http://10.0.2.2:8001/caps.html" style="height:420px;aspect-ratio:auto"></iframe>')
+
+# A page that behaves like YouTube: the player fetches a caption file and draws it word by word
+ev = [dict(tStartMs=i * 1500, dDurationMs=3000, segs=[dict(utf8=w) for w in t.split(' ')]) for i, t in enumerate(['buenos', 'dias amigos', 'hoy vamos a', 'cocinar pescado', 'primero cortamos', 'las cebollas y', 'los tomates', 'despues ponemos todo', 'en la olla', 'durante veinte', 'minutos y', 'esperamos'])]
+for e in ev: e['segs'] = [dict(utf8=' ' + g['utf8']) for g in e['segs']]
+os.makedirs('site/api', exist_ok=True); json.dump(dict(events=ev), open('site/api/timedtext', 'w'))
+open('site/tube.html', 'w').write(f"""<title>Receta de pescado</title>{S}<video playsinline controls src=es.mp4></video><div class="ytp-caption-segment"></div>{J}
+<script>setTimeout(function(){{fetch('/api/timedtext?v=abc123&lang=es&kind=asr&fmt=json3')}},1500);var E={json.dumps(ev)};setInterval(function(){{var t=document.querySelector('video').currentTime*1000,a=E.filter(function(e){{return e.tStartMs<=t&&t<e.tStartMs+3000}});document.querySelector('.ytp-caption-segment').textContent=a.map(function(e){{return e.segs.map(function(g){{return g.utf8}}).join('')}}).join('')}},100)</script>""")

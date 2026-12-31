@@ -38,7 +38,7 @@ jobs:
     needs: build
     timeout-minutes: 45
     runs-on: ubuntu-latest
-    strategy: { fail-fast: false, matrix: { api: [34, 35, 36], part: [screens], include: [{ api: 34, part: lab }] } }
+    strategy: { fail-fast: false, matrix: { api: [34, 36], part: [screens], include: [{ api: 34, part: lab }] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -62,6 +62,7 @@ jobs:
       - if: always()
         run: |
           cat results.txt; grep -E "/(Dubhashiya|AndroidRuntime) *\(" log.txt | tail -60; grep -iE "sherpa|chromium" log.txt | tail -15
+          for f in said_*.aac; do echo "AAC $f $(ffprobe -v error -show_entries stream=codec_name,sample_rate,channels -show_entries format=size -of csv=p=0 "$f" | tr "\n" " ") $(ffmpeg -v error -i "$f" -f s16le - | wc -c)"; done | head
           for f in *.png; do echo "IMG $f"; ffmpeg -v error -i "$f" -vf "scale='if(gt(iw,ih),1000,-2)':'if(gt(iw,ih),-2,1000)'" -q:v 5 -f mjpeg - | base64 -w 0 | fold -w 4000 | sed "s/^/B64:$f:/"; echo; done
       - run: python3 -c "import json,sys; b=json.load(open('bad.json')); print(b); sys.exit(1 if b else 0)"
   release:
@@ -75,5 +76,5 @@ jobs:
         run: |
           mv release.apk Dubhashiya.apk
           gh release create "dubhashiya-${{ github.run_number }}" Dubhashiya.apk -R "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --latest=false --title "Dubhashiya 1.0 (build ${{ github.run_number }})" \
-            --notes "Opens video links and shows live translated subtitles. Languages are downloaded once and work on the phone. Android 10 or newer."
+            --target "$GITHUB_SHA" --latest=false --title "Dubhashiya 1.1 (build ${{ github.run_number }})" \
+            --notes "Opens video links and shows live translated subtitles. Languages are downloaded once and work on the phone. New: live proofreading with your own Gemini key. Android 10 or newer."

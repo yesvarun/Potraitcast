@@ -29,7 +29,7 @@ class ListenService : Service() {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, ListenService::class.java).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)
         val n = Notification.Builder(this, "listen").setSmallIcon(R.drawable.ic_note).setContentTitle("Subtitles are on")
-            .setContentText("Hearing the video in Dubhashiya. The sound stays on the phone.").setContentIntent(open)
+            .setContentText(if (Proof.active && Proof.hears) "Hearing the video. Its sound goes to Gemini for proofreading." else "Hearing the video. The sound stays on the phone.").setContentIntent(open)
             .addAction(Notification.Action.Builder(null, "Stop", stop).build()).build()
         try {
             startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)

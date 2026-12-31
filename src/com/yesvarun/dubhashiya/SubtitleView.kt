@@ -43,19 +43,24 @@ class SubtitleView(c: Context, private val tapped: () -> Unit) : FrameLayout(c) 
     private fun moved() = p.contains(key())
     fun home() { p.edit().remove("ywide").remove("ytall").apply(); place() }
 
+    private var checked = false
+    /** The original words show unless switched off; beside a proofread line and its draft they only show when switched on. */
+    private fun wantsOriginal() = p.getBoolean("orig", !checked)
+
     fun style() {
         val s = p.getInt("size", 20).toFloat()
-        before.setTextSize(TypedValue.COMPLEX_UNIT_SP, s); now.setTextSize(TypedValue.COMPLEX_UNIT_SP, s); orig.setTextSize(TypedValue.COMPLEX_UNIT_SP, maxOf(12f, s * 0.68f))
+        before.setTextSize(TypedValue.COMPLEX_UNIT_SP, s); now.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (checked) maxOf(12f, s * 0.7f) else s); now.setTextColor(if (checked) 0xFFB4BFBA.toInt() else YELLOW); orig.setTextSize(TypedValue.COMPLEX_UNIT_SP, maxOf(12f, s * 0.68f))
         box.background = context.shape((p.getInt("shade", 80) * 255 / 100 shl 24), 10)
-        orig.visibility = if (p.getBoolean("orig", true) && orig.text.isNotEmpty()) View.VISIBLE else View.GONE
+        orig.visibility = if (wantsOriginal() && orig.text.isNotEmpty()) View.VISIBLE else View.GONE
     }
 
-    fun show(b: String, n: String, o: String) {
+    fun show(b: String, n: String, o: String, c: Boolean) {
+        if (c != checked) { checked = c; style() }
         before.text = b; now.text = n; orig.text = if (o.length > 110) "…" + o.takeLast(105).substringAfter(' ') else o
         before.visibility = if (b.isEmpty()) View.GONE else View.VISIBLE
-        before.setTextColor(if (n.isEmpty()) YELLOW else 0xB3FFE14D.toInt())
+        before.setTextColor(if (n.isEmpty() || c) YELLOW else 0xB3FFE14D.toInt())
         now.visibility = if (n.isEmpty()) View.GONE else View.VISIBLE
-        orig.visibility = if (o.isEmpty() || !p.getBoolean("orig", true) && (b + n).isNotEmpty()) View.GONE else View.VISIBLE
+        orig.visibility = if (o.isEmpty() || !wantsOriginal() && (b + n).isNotEmpty()) View.GONE else View.VISIBLE
         box.visibility = if ((b + n + o).isEmpty()) View.GONE else View.VISIBLE
         contentDescription = "$b $n".trim()
     }

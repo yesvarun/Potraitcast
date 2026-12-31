@@ -27,11 +27,16 @@ class LanguagesActivity : Activity() {
         Session.init(this)
         val list = column().apply { setPadding(dp(20), dp(20), dp(20), dp(24)) }
         list.addView(text("Languages", 28, TEXT, true))
-        list.addView(text("Download once. After that, everything works on the phone, free and without limits.", 15, DIM).apply { setPadding(0, dp(4), 0, 0) })
+        list.addView(text("Download once. After that, the app hears and translates on the phone itself.", 15, DIM).apply { setPadding(0, dp(4), 0, 0) })
 
         head(list, "I read in")
         reads = text("", 18, YELLOW, true); readState = text("", 13, DIM)
         list.addView(row(column(reads, readState).w(lp(0, WRAP, 1f)), button("Change") { chooseRead() }).apply { setPadding(dp(16), dp(12), dp(12), dp(12)); background = shape(PANEL, 14, EDGE) })
+
+        head(list, "Live proofreading")
+        val ps = text("", 13, DIM); val pb = button("") { proofSheet { draw() } }
+        cards.add { ps.put(if (Proof.active) "On. Gemini writes each line properly." else if (Proof.key.isNotEmpty()) "Off" else "Makes the subtitles far easier to follow. Needs your Gemini key and internet."); ps.setTextColor(if (Proof.active) GREEN else DIM); pb.put(if (Proof.key.isEmpty()) "Set up" else "Change") }
+        list.addView(row(column(text("Gemini proofreader", 16, TEXT, true), ps).w(lp(0, WRAP, 1f)), pb).apply { setPadding(dp(16), dp(12), dp(12), dp(12)); background = shape(PANEL, 14, EDGE) })
 
         head(list, "Listening packs")
         list.addView(card(Packs.omni)); list.addView(card(Packs.sense), lp(MATCH, WRAP).pad(t = dp(10)))

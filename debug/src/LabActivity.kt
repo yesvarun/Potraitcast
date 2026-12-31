@@ -16,6 +16,8 @@ class LabActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); Session.init(this)
         getSharedPreferences("app", 0).edit().putBoolean("met", true).apply()
+        // A stand-in for Gemini on the test computer
+        intent.getStringExtra("gbase")?.let { getSharedPreferences("app", 0).edit().putString("gbase", it).putString("gkey", intent.getStringExtra("gkey")).commit(); log("DONE"); return }
         val langs = intent.getStringExtra("langs")!!.split(',')
         for (p in listOf(Packs.omni, Packs.sense)) if (!Packs.ready(this, p)) log("start ${p.id} ${Packs.start(this, p)}")
         val left = (langs + "hi").toMutableSet()
@@ -36,7 +38,7 @@ class LabActivity : Activity() {
         }.start()
     }
     private fun go(clips: List<File>) {
-        val ear = Ear(this, { _, _ -> }, { log("trouble $it") })
+        val ear = Ear(this, false, { _, _, _ -> }, { log("trouble $it") })
         fun next(i: Int) {
             if (i >= clips.size) { log("DONE"); return }
             val f = clips[i]; val want = f.name.substringBefore('_'); val sb = ByteBuffer.wrap(f.readBytes()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()

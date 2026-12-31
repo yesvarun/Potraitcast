@@ -58,7 +58,8 @@ class MainActivity : Activity() {
         Session.init(this)
         build()
         Session.onChange = { draw() }
-        Session.onLine = { x, y, z -> subs.show(x, y, z) }
+        Session.onLine = { x, y, z, k -> subs.show(x, y, z, k) }
+        Session.askKey = { proofSheet { draw() } }
         Session.askPage = { tellPage() }
         Session.askSound = { askSound() }
         Session.stopSound = { ListenService.stop(this) }
@@ -216,8 +217,9 @@ class MainActivity : Activity() {
         }
         slider("Size", "size", 20, 14, 40); slider("Dark background", "shade", 80, 0, 100)
         fun tick(name: String, get: Boolean, set: (Boolean) -> Unit) = b.addView(Switch(this).apply { text = name; textSize = 15f; setTextColor(TEXT); isChecked = get; minHeight = dp(52); setOnCheckedChangeListener { _, v -> set(v) } })
-        tick("Show the original words too", prefs.getBoolean("orig", true)) { prefs.edit().putBoolean("orig", it).apply(); subs.style() }
+        tick("Show the original words too", prefs.getBoolean("orig", !Proof.active)) { prefs.edit().putBoolean("orig", it).apply(); subs.style() }
         tick("Use the video's own captions when it has them", Session.useCaptions) { Session.useCaptions = it }
+        b.addView(button(if (Proof.key.isEmpty()) "Proofread live with Gemini" else "Live proofreading: " + if (Proof.active) "on" else "off", Proof.key.isEmpty()) { proofSheet { draw() } }.w(lp(MATCH, WRAP).pad(t = dp(6))))
         b.addView(row(button("Put subtitles back in place") { subs.home() }.w(lp(0, WRAP, 1f)), button("All lines") { transcript() }).w(lp(MATCH, WRAP).pad(t = dp(10))))
     }
 
@@ -282,7 +284,7 @@ class MainActivity : Activity() {
         }
         web.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(v: WebView, p: Int) { bar.progress = p; if (p >= 100) bar.visibility = View.INVISIBLE }
-            override fun onReceivedTitle(v: WebView, t: String?) { v.url?.let { remember(it, t ?: "") } }
+            override fun onReceivedTitle(v: WebView, t: String?) { Proof.title = t ?: ""; v.url?.let { remember(it, t ?: "") } }
             override fun onShowCustomView(v: View, cb: CustomViewCallback) { if (fullView != null) { cb.onCustomViewHidden(); return }; wide(v, cb) }
             override fun onHideCustomView() = upright()
             override fun onPermissionRequest(r: PermissionRequest) { if (r.resources.all { it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID }) r.grant(r.resources) else r.deny() }
@@ -314,7 +316,8 @@ class MainActivity : Activity() {
         when (o.optString("t")) {
             "hello" -> { frames.add(reply); while (frames.size > 40) frames.remove(frames.first()); tell(reply) }
             "caps" -> Session.captions(o.optString("lang"), o.optString("label").take(40))
-            "cap" -> Session.caption(o.optString("text").take(600), o.optString("lang"))
+            "cap" -> Session.caption(o.optString("text").take(600), o.optString("lang"), o.optBoolean("roll"))
+            "ahead" -> o.optJSONArray("lines")?.let { a -> Session.ahead((0 until minOf(a.length(), 60)).map { a.optString(it).take(600) }) }
             "ack" -> if (mainFrame) Session.pageLooks()
             "seek" -> Session.jumped()
             "playing" -> Session.playing = true
