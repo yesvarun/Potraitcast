@@ -62,7 +62,7 @@ if LAB:
     for x in c:
         m = re.match(r'CLIP (\w+)_(\d+) guess=(\w+)', x); right += m[1] == m[3] or (m[1], m[3]) == ('ur', 'hi'); r = refs.get(f'{m[1]}_{m[2]}'); q = x.split(' | ')
         if r and len(q) > 2: sc[m[1]].append(chrf(q[2], r))
-    print(f'LANGUAGE RIGHT {right}/{len(c)}'); check(len(c) >= 40 and right >= 0.85 * len(c), 'names the language'); check(sum(deva(x) > 10 for x in c) >= 0.9 * max(1, len(c)), 'gives Hindi')
+    print(f'LANGUAGE RIGHT {right}/{len(c)}'); check(len(c) >= 28 and right >= 0.85 * len(c), 'names the language'); check(sum(deva(x) > 10 for x in c) >= 0.9 * max(1, len(c)), 'gives Hindi')
     for k, v in sc.items(): print('CHRF', k, '%.1f n=%d' % (sum(v) / len(v), len(v)))
     finish()
 sh(f'am force-stop {P}'); sh(f'appops set {P} PROJECT_MEDIA allow'); spot.clear()

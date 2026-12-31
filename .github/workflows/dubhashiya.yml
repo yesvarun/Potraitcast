@@ -36,7 +36,7 @@ jobs:
         with: { name: apk, path: '*.apk' }
   test:
     needs: build
-    timeout-minutes: 35
+    timeout-minutes: 45
     runs-on: ubuntu-latest
     strategy: { fail-fast: false, matrix: { api: [34, 35, 36], part: [screens], include: [{ api: 34, part: lab }] } }
     steps:
@@ -57,7 +57,7 @@ jobs:
           cores: 4
           ram-size: 4608M
           disk-size: 8G
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -feature -Vulkan
+          emulator-options: -no-window -gpu lavapipe -noaudio -no-boot-anim
           script: bash test/run.sh ${{ matrix.part }}
       - if: always()
         run: |

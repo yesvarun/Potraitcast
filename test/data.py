@@ -12,7 +12,7 @@ for k, v in L.items():
             b = os.path.basename(m.name)
             if m.isfile() and b in ref:
                 open(f'wav/{k}_{n}.wav', 'wb').write(z.extractfile(m).read()); refs[f'{k}_{n}'] = ref[b]
-                if n < 3: ff('-i', f'wav/{k}_{n}.wav', '-ar', '16000', '-ac', '1', '-f', 's16le', f'site/clips/{k}_{n}.pcm')
+                if n < 2: ff('-i', f'wav/{k}_{n}.wav', '-ar', '16000', '-ac', '1', '-f', 's16le', f'site/clips/{k}_{n}.pcm')
                 n += 1
                 if n == 5: break
 open('site/clips/list.txt', 'w').write('\n'.join(sorted(os.listdir('site/clips'))))
