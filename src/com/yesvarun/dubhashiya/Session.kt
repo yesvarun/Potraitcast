@@ -57,8 +57,10 @@ object Session {
         if (target !in Tr.ready) return needPack(target)
         if (!useCaptions) return listen()
         mode = Mode.LOOKING; say("Looking for captions on the page"); askPage()
-        main.postDelayed(looked, 1800)
+        main.postDelayed(looked, 8000)
     }
+    /** The page is loaded and has started to look: give it a moment, YouTube lists its captions late. */
+    fun pageLooks() { if (mode == Mode.LOOKING) { main.removeCallbacks(looked); main.postDelayed(looked, 2000) } }
     private val looked = Runnable { if (mode == Mode.LOOKING) listen() }
 
     /** Follows the sound of the video instead of its captions. */
@@ -121,7 +123,7 @@ object Session {
         Tr.identify(probe) { code, conf ->
             if (code == null || source != "auto") return@identify
             // Letters like Tamil or Korean settle it at once; Latin or Arabic letters need more words unless it is very clear.
-            if (found == null) { if (conf >= 0.9f || conf >= 0.6f && probe.length >= 60) settle(code, conf) }
+            if (found == null) { if (conf >= 0.9f || conf >= 0.6f && probe.length >= 150) settle(code, conf) }
             else if (final && code != found && !same(code, found!!) && conf >= 0.8f) {
                 rivalHits = if (rival == code) rivalHits + 1 else 1; rival = code
                 if (rivalHits >= 2) settle(code, conf)

@@ -314,6 +314,7 @@ class MainActivity : Activity() {
             "hello" -> { frames.add(reply); tell(reply) }
             "caps" -> Session.captions(o.optString("lang"), o.optString("label").take(40))
             "cap" -> Session.caption(o.optString("text").take(600), o.optString("lang"))
+            "ack" -> if (mainFrame) Session.pageLooks()
             "seek" -> Session.jumped()
             "playing" -> Session.playing = true
             "paused" -> Session.playing = false

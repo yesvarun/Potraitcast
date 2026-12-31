@@ -66,7 +66,7 @@
   }
   B.onmessage = function (e) {
     var m = JSON.parse(e.data); src = m.src; tgt = m.tgt; last = ''; told = ''; time = -1;
-    if (m.on !== on || m.on) { picked = null; tries = 0; } on = m.on; hideOwn(on); if (on) tick();
+    if (m.on !== on || m.on) { picked = null; tries = 0; } on = m.on; hideOwn(on); if (on) { tick(); post({ t: 'ack' }); }
   };
   setInterval(tick, 200);
   post({ t: 'hello' });
