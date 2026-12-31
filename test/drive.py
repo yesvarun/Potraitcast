@@ -1,10 +1,12 @@
 import subprocess, time, re, sys, json, collections
+# drive.py lab | drive.py screens
+LAB = sys.argv[1] == 'lab'
 P = 'com.yesvarun.dubhashiya'; bad = []; spot = {}
 def adb(*a, t=60):
     try: return subprocess.run(['adb', *a], capture_output=True, timeout=t).stdout.decode('utf8', 'replace')
     except subprocess.TimeoutExpired: return ''
 sh = lambda c, t=60: adb('shell', c, t=t)
-def shot(n): open(n + '.png', 'wb').write(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True).stdout); print('SHOT', n, flush=True)
+def shot(n): open(n + '.png', 'wb').write(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True, timeout=40).stdout); print('SHOT', n, flush=True)
 def nodes():
     x = ''
     for _ in range(3):
@@ -24,6 +26,9 @@ def tap(w):
     sh('input tap %d %d' % spot[w])
 def fresh(w): spot.pop(w, None); tap(w)
 def log(tag): return adb('logcat', '-d', '-v', 'raw', '-s', tag + ':I')
+def finish(): print('BAD', bad); json.dump(bad, open('bad.json', 'w')); sys.exit()
+def alive(w):
+    if 'yes' not in adb('shell', 'echo yes', t=20): print('THE TEST PHONE FROZE', w); bad.append('froze ' + w); finish()
 def check(ok, what): print('PASS' if ok else 'FAIL', what, flush=True); ok or bad.append(what)
 deva = lambda s: len(re.findall('[\u0900-\u097f]', s))
 def open_(u): sh(f"am start -W -n {P}/.MainActivity -a android.intent.action.VIEW -d '{u}'"); time.sleep(5)
@@ -43,24 +48,26 @@ adb('logcat', '-G', '16M'); adb('install', '-r', 'debug.apk', t=240)
 for p in ('RECORD_AUDIO', 'POST_NOTIFICATIONS'): sh(f'pm grant {P} android.permission.{p}')
 sh('settings put global window_animation_scale 0; settings put global transition_animation_scale 0'); sh('input keyevent 82')
 sh(f'am start -W -n {P}/.MainActivity'); time.sleep(5); shot('1-first'); check(any('Listening packs' in n[0] for n in nodes()), 'first start opens the languages screen')
-sh(f'am force-stop {P}'); langs = 'ko,ja,zh,es,fr,de,ru,tr,ar,fa,ur,ta,te,kn,bn'
-sh(f"am start -n {P}/.LabActivity --es langs {langs}")
-for i in range(200):
+sh(f'am force-stop {P}'); langs = 'ko,ja,zh,es,fr,de,ru,tr,ar,fa,ur,ta,te,kn,bn' if LAB else 'ko,es,ta'
+sh(f"am start -n {P}/.LabActivity --es langs {langs} --ez hear {str(LAB).lower()}")
+for i in range(300):
     time.sleep(5); l = log('DubLab')
     if 'DONE' in l or 'trouble' in l: break
 l = '\n'.join(x for x in l.splitlines() if not x.startswith('wait')); print(l); refs = json.load(open('refs.json'))
-c = [x for x in l.splitlines() if x.startswith('CLIP')]; right = 0; sc = collections.defaultdict(list)
-for x in c:
-    m = re.match(r'CLIP (\w+)_(\d+) guess=(\w+)', x); right += m[1] == m[3] or (m[1], m[3]) == ('ur', 'hi'); r = refs.get(f'{m[1]}_{m[2]}'); q = x.split(' | ')
-    if r and len(q) > 3: sc[m[1]].append((chrf(q[2], r), chrf(q[3], r)))
-print(f'LANGUAGE RIGHT {right}/{len(c)}'); check(len(c) >= 40 and right >= 0.85 * len(c), 'names the language'); check(sum(deva(x) > 10 for x in c) >= 0.9 * max(1, len(c)), 'gives Hindi')
-for k, v in sc.items(): print('CHRF', k, 'plain %.1f  with stop %.1f  n=%d' % (sum(a for a, _ in v) / len(v), sum(b for _, b in v) / len(v), len(v)))
+if LAB:
+    c = [x for x in l.splitlines() if x.startswith('CLIP')]; right = 0; sc = collections.defaultdict(list)
+    for x in c:
+        m = re.match(r'CLIP (\w+)_(\d+) guess=(\w+)', x); right += m[1] == m[3] or (m[1], m[3]) == ('ur', 'hi'); r = refs.get(f'{m[1]}_{m[2]}'); q = x.split(' | ')
+        if r and len(q) > 2: sc[m[1]].append(chrf(q[2], r))
+    print(f'LANGUAGE RIGHT {right}/{len(c)}'); check(len(c) >= 40 and right >= 0.85 * len(c), 'names the language'); check(sum(deva(x) > 10 for x in c) >= 0.9 * max(1, len(c)), 'gives Hindi')
+    for k, v in sc.items(): print('CHRF', k, '%.1f n=%d' % (sum(v) / len(v), len(v)))
+    finish()
 sh(f'am force-stop {P}'); sh(f'appops set {P} PROJECT_MEDIA allow'); spot.clear()
 sh(f'am start -W -n {P}/.MainActivity'); time.sleep(4); shot('2-home'); tap('Start subtitles'); time.sleep(1); fresh('Manage'); time.sleep(3); shot('3-languages'); sh('input keyevent 4'); time.sleep(1)
 print('SPOTS', spot)
 
 def run(name, url, secs=45, enough=3, start='Start subtitles'):
-    adb('logcat', '-c'); open_(url); sh('input tap 540 1500'); time.sleep(1)
+    alive(name); adb('logcat', '-c'); open_(url); alive(name + ' open'); sh('input tap 540 1500'); time.sleep(1)
     tap(start); time.sleep(2); l = lines(secs, enough); shot(name); print('\n'.join(l[-12:])); print('NOTES', log('DubNote').split('\n')[-12:])
     return l
 l = run('4-captions', 'http://10.0.2.2:8000/caps.html', secs=30); check(any('CAPTIONS es' in x and deva(x) > 8 for x in l), 'translates captions'); tap('Start subtitles')
@@ -73,6 +80,7 @@ shot('7-full'); sh('input keyevent 4'); time.sleep(3); shot('7b-back'); tap('Sta
 l = run('8-tamil', 'http://10.0.2.2:8000/ta.html', secs=75, enough=4, start='Detect language'); check(any('LISTENING ta' in x and deva(x) > 8 for x in l), 'Detect recognises Tamil and shows Hindi'); tap('Start subtitles')
 time.sleep(2); tap('Subtitle look'); time.sleep(2); shot('9-look'); fresh('All lines'); time.sleep(2); shot('10-lines'); sh('input keyevent 4'); time.sleep(1); sh('input keyevent 4'); time.sleep(1)
 for n, u in (('11-youtube', 'https://m.youtube.com/watch?v=arj7oStGLkU'), ('12-ted', 'https://www.ted.com/talks/tim_urban_inside_the_mind_of_a_master_procrastinator?language=ko')):  # real sites may refuse a test machine: looked at, not required
+    if 'yes' not in adb('shell', 'echo yes', t=20): print('froze before', n); break
     adb('logcat', '-c'); open_(u); time.sleep(14); sh('input tap 540 620'); time.sleep(4); shot(n); tap('Start subtitles'); time.sleep(16); shot(n + 'b'); print(n, log('DubNote')[-700:], log('DubLine')[-1200:]); tap('Start subtitles'); time.sleep(1)
 crash = adb('logcat', '-d', '-b', 'crash'); print(crash[-3000:]); check(P not in crash, 'no crash')
-print('BAD', bad); json.dump(bad, open('bad.json', 'w'))
+finish()

@@ -63,7 +63,9 @@ object Tr {
         Langs.byScript(text)?.let { return done(it, 1f) }
         guess.identifyPossibleLanguages(text).addOnSuccessListener { l ->
             val b = l.firstOrNull { Langs.of(it.languageTag) != null }
-            done(b?.let { Langs.norm(it.languageTag) }, b?.confidence ?: 0f)
+            val code = b?.let { Langs.norm(it.languageTag) }
+            // Hindi and Urdu speech is easily taken for Marathi, which shares the letters: only a clear Marathi counts.
+            if (code == "mr" && b.confidence < 0.95f) done("hi", 0.9f) else done(code, b?.confidence ?: 0f)
         }.addOnFailureListener { done(null, 0f) }
     }
 }

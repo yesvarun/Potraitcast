@@ -23,7 +23,7 @@ class LabActivity : Activity() {
         fun wait() {
             val a = Packs.state(this, Packs.omni); val c = Packs.state(this, Packs.sense)
             log("wait ${a.s} ${a.part} ${c.s} ${c.part} ${a.why}${c.why} left $left")
-            if (left.isEmpty() && a.s == Packs.S.READY && c.s == Packs.S.READY) hear() else main.postDelayed({ wait() }, 3000)
+            if (left.isEmpty() && a.s == Packs.S.READY && c.s == Packs.S.READY) { if (intent.getBooleanExtra("hear", true)) hear() else log("DONE") } else main.postDelayed({ wait() }, 3000)
         }
         wait()
     }
@@ -46,8 +46,8 @@ class LabActivity : Activity() {
                 main.post { Tr.identify(first) { code, conf ->
                     Thread {
                         ear.lang = want; val t0 = System.currentTimeMillis(); val t = ear.hear(s); val dt = System.currentTimeMillis() - t0
-                        main.post { Tr.translate(t, want, "hi") { hi -> Tr.translate(Langs.stop(t, want), want, "hi") { h2 ->
-                            log("CLIP ${f.name.removeSuffix(".pcm")} guess=$code ${"%.2f".format(conf)} ${dt}ms/${s.size / 16}ms | $t | $hi | $h2"); next(i + 1) } } }
+                        main.post { Tr.translate(t, want, "hi") { hi -> run {
+                            log("CLIP ${f.name.removeSuffix(".pcm")} guess=$code ${"%.2f".format(conf)} ${dt}ms/${s.size / 16}ms | $t | $hi"); next(i + 1) } } }
                     }.start()
                 } }
             }.start()

@@ -105,9 +105,6 @@ object Langs {
         return letters.count { it in ok } >= letters.size * 0.5
     }
 
-    /** Heard sentences often lack a full stop; the translator does better with one. */
-    fun stop(text: String, code: String) = if (text.last() in ".?!。？！।؟…,") text else text + when (code) { "ja", "zh" -> "。"; "hi", "mr" -> "।"; "ur" -> "۔"; else -> "." }
-
     private val scripts = listOf(
         Character.UnicodeScript.HANGUL to "ko", Character.UnicodeScript.HAN to "zh", Character.UnicodeScript.THAI to "th",
         Character.UnicodeScript.TAMIL to "ta", Character.UnicodeScript.TELUGU to "te", Character.UnicodeScript.KANNADA to "kn",

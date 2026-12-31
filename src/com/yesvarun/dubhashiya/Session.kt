@@ -118,7 +118,8 @@ object Session {
         if (probe.count { it.isLetter() } < (if (cjk) 5 else 14)) return
         Tr.identify(probe) { code, conf ->
             if (code == null || source != "auto") return@identify
-            if (found == null) { if (conf >= 0.6f) settle(code, conf) }
+            // Letters like Tamil or Korean settle it at once; Latin or Arabic letters need more words unless it is very clear.
+            if (found == null) { if (conf >= 0.9f || conf >= 0.6f && probe.length >= 60) settle(code, conf) }
             else if (final && code != found && !same(code, found!!) && conf >= 0.8f) {
                 rivalHits = if (rival == code) rivalHits + 1 else 1; rival = code
                 if (rivalHits >= 2) settle(code, conf)
@@ -204,7 +205,7 @@ object Session {
         if (busy) return
         val j = finals.removeFirstOrNull() ?: live?.also { live = null } ?: return
         busy = true
-        Tr.translate(if (j.final) Langs.stop(j.text, j.from) else j.text, j.from, target) { t ->
+        Tr.translate(j.text, j.from, target) { t ->
             busy = false
             if (mode != Mode.OFF && (j.final || j.seg == seg)) {
                 if (j.final) { if (t != null) { before = t; keep(j.text, t) }; if (j.seg == seg - 1) { now = ""; orig = j.text } }
