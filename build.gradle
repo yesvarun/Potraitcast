@@ -1,0 +1,51 @@
+plugins {
+    id 'com.android.application' version '8.9.1'
+    id 'org.jetbrains.kotlin.android' version '2.1.20'
+}
+
+android {
+    namespace 'com.yesvarun.dubhashiya'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.yesvarun.dubhashiya'
+        minSdk 29
+        targetSdk 34
+        versionCode Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '1')
+        versionName '1.0'
+    }
+    buildFeatures { buildConfig true }
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            java.srcDirs = ['src']
+            res.srcDirs = ['res']
+            assets.srcDirs = ['assets']
+        }
+        // Test-only screen that measures hearing and translation. Never part of the release APK.
+        debug {
+            manifest.srcFile 'debug/AndroidManifest.xml'
+            java.srcDirs = ['debug/src']
+        }
+    }
+    buildTypes {
+        release { signingConfig signingConfigs.debug; ndk { abiFilters 'arm64-v8a' } }
+        debug { ndk { abiFilters 'arm64-v8a', 'x86_64' } }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+    // The models are read in place, so they must not be squeezed.
+    androidResources { noCompress 'onnx' }
+    packaging { jniLibs { excludes += ['**/libsherpa-onnx-c-api.so', '**/libsherpa-onnx-cxx-api.so'] } }
+    lint { abortOnError false; checkReleaseBuilds false }
+}
+
+dependencies {
+    // Hears speech on the phone (Apache 2.0). Fetched and checked by the build.
+    implementation(name: 'sherpa-onnx-1.13.8', ext: 'aar')
+    implementation 'com.google.mlkit:translate:17.0.3'
+    implementation 'com.google.mlkit:language-id:17.0.6'
+    implementation 'androidx.webkit:webkit:1.12.1'
+}

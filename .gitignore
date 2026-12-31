@@ -1,0 +1,4 @@
+libs/
+build/
+.gradle/
+assets/silero_vad.onnx
