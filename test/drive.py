@@ -55,7 +55,7 @@ for _ in range(4):
     if not w: break
     sh('input tap %d %d' % w[0]); time.sleep(4)
 sh(f'am start -W -n {P}/.MainActivity'); time.sleep(5); shot('1-first'); check(any('Listening packs' in n[0] for n in nodes()), 'first start opens the languages screen')
-sh(f'am force-stop {P}'); langs = 'ar,bn,de,es,fa,ja,kn,ko,ru,ta' if LAB else 'ko,es,ta'
+sh(f'am force-stop {P}'); langs = 'ko,ja,zh,es,fr,de,ru,tr,ar,fa,ur,ta,te,kn,bn' if LAB else 'ko,es,ta'
 sh(f"am start -n {P}/.LabActivity --es langs {langs} --ez hear {str(LAB).lower()}")
 for i in range(300):
     time.sleep(5); l = log('DubLab')
@@ -66,7 +66,7 @@ if LAB:
     for x in c:
         m = re.match(r'CLIP (\w+)_(\d+) guess=(\w+)', x); right += m[1] == m[3] or (m[1], m[3]) == ('ur', 'hi'); r = refs.get(f'{m[1]}_{m[2]}'); q = x.split(' | ')
         if r and len(q) > 2: sc[m[1]].append(chrf(q[2], r))
-    print(f'LANGUAGE RIGHT {right}/{len(c)}'); check(len(c) >= 11 and right >= 0.85 * len(c), 'names the language'); check(sum(deva(x) > 10 for x in c) >= 0.9 * max(1, len(c)), 'gives Hindi')
+    print(f'LANGUAGE RIGHT {right}/{len(c)}'); check(len(c) >= 16 and right >= 0.85 * len(c), 'names the language'); check(sum(deva(x) > 10 for x in c) >= 0.9 * max(1, len(c)), 'gives Hindi')
     for k, v in sc.items(): print('CHRF', k, '%.1f n=%d' % (sum(v) / len(v), len(v)))
     crash = adb('logcat', '-d', '-b', 'crash'); print(crash[-3000:]); check(P not in crash, 'no crash')
     finish()
