@@ -274,7 +274,8 @@ class MainActivity : Activity() {
                 if (u.startsWith("intent:")) try { Intent.parseUri(u, 0).getStringExtra("browser_fallback_url")?.takeIf { it.startsWith("http") }?.let { v.loadUrl(it) } } catch (_: Exception) {}
                 return true
             }
-            override fun onPageStarted(v: WebView, u: String, f: android.graphics.Bitmap?) { frames.clear(); subs.under = 0f; Session.playing = false; bar.visibility = View.VISIBLE; Session.newPage() }
+            override fun onPageStarted(v: WebView, u: String, f: android.graphics.Bitmap?) { // The page's script can speak up before this call arrives, so its frames are kept and simply asked again.
+                subs.under = 0f; Session.playing = false; bar.visibility = View.VISIBLE; Session.newPage(); tellPage() }
             override fun doUpdateVisitedHistory(v: WebView, u: String, again: Boolean) { if (!address.hasFocus() && home.visibility != View.VISIBLE) address.setText(u) }
             override fun onPageFinished(v: WebView, u: String) { bar.visibility = View.INVISIBLE; remember(v.url ?: u, v.title ?: "") }
             override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean { Session.stop(); (v.parent as? ViewGroup)?.removeView(v); v.destroy(); recreate(); return true }
@@ -311,7 +312,7 @@ class MainActivity : Activity() {
     private fun fromPage(s: String, mainFrame: Boolean, reply: JavaScriptReplyProxy) {
         val o = try { JSONObject(s) } catch (_: Exception) { return }
         when (o.optString("t")) {
-            "hello" -> { frames.add(reply); tell(reply) }
+            "hello" -> { frames.add(reply); while (frames.size > 40) frames.remove(frames.first()); tell(reply) }
             "caps" -> Session.captions(o.optString("lang"), o.optString("label").take(40))
             "cap" -> Session.caption(o.optString("text").take(600), o.optString("lang"))
             "ack" -> if (mainFrame) Session.pageLooks()

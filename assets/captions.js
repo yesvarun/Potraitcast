@@ -65,7 +65,7 @@
     if (x !== last) { last = x; post({ t: 'cap', text: x, lang: c ? c.lang : '' }); }
   }
   B.onmessage = function (e) {
-    var m = JSON.parse(e.data); src = m.src; tgt = m.tgt; last = ''; told = ''; time = -1;
+    var m = JSON.parse(e.data); src = m.src; tgt = m.tgt; last = ''; told = ''; time = -1; rect = ''; state = '';
     if (m.on !== on || m.on) { picked = null; tries = 0; } on = m.on; hideOwn(on); if (on) { tick(); post({ t: 'ack' }); }
   };
   setInterval(tick, 200);
