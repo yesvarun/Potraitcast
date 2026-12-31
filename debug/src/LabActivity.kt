@@ -30,7 +30,7 @@ class LabActivity : Activity() {
     private fun hear() {
         val dir = File(cacheDir, "clips").apply { mkdirs() }
         Thread {
-            val names = java.net.URL("http://10.0.2.2:8000/clips/list.txt").readText().trim().lines()
+            val names = java.net.URL("http://10.0.2.2:8000/clips/list.txt").readText().trim().lines().filter { it.substringBefore('_') in intent.getStringExtra("langs")!!.split(',') + "en" }
             val clips = names.map { n -> File(dir, n).apply { writeBytes(java.net.URL("http://10.0.2.2:8000/clips/$n").readBytes()) } }
             main.post { go(clips) }
         }.start()

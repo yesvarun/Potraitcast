@@ -61,7 +61,7 @@ jobs:
           script: bash test/run.sh ${{ matrix.part }}
       - if: always()
         run: |
-          cat results.txt; grep -E " (Dubhashiya|AndroidRuntime) *\(" log.txt | tail -40; grep -iE "sherpa|chromium" log.txt | tail -15
+          cat results.txt; grep -E "/(Dubhashiya|AndroidRuntime) *\(" log.txt | tail -60; grep -iE "sherpa|chromium" log.txt | tail -15
           for f in *.png; do echo "IMG $f"; ffmpeg -v error -i "$f" -vf "scale='if(gt(iw,ih),1000,-2)':'if(gt(iw,ih),-2,1000)'" -q:v 5 -f mjpeg - | base64 -w 0 | fold -w 4000 | sed "s/^/B64:$f:/"; echo; done
       - run: python3 -c "import json,sys; b=json.load(open('bad.json')); print(b); sys.exit(1 if b else 0)"
   release:
