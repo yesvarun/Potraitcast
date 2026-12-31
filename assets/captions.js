@@ -97,8 +97,8 @@
     if (tries++ % 5 === 0) youtube();
     var c = track(v) || fetched(v) || drawn(), x = c ? c.text.trim() : '';
     if (x && !told) tell(c.lang, '');
-    if (x !== last) { last = x; post({ t: 'cap', text: x, lang: c ? c.lang : '', roll: !!(c && c.roll) }); }
     if (told) ahead(v.currentTime);
+    if (x !== last) { last = x; post({ t: 'cap', text: x, lang: c ? c.lang : '', roll: !!(c && c.roll) }); }
   }
   B.onmessage = function (e) {
     var m = JSON.parse(e.data); src = m.src; tgt = m.tgt; last = ''; told = ''; time = -1; sent = [0, 0]; rect = ''; state = '';
