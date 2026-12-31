@@ -96,7 +96,7 @@ class MainActivity : Activity() {
         noteRow = row(note.w(lp(0, WRAP, 1f)), noteAct, gap = 4).apply { minimumHeight = dp(44) }
         srcChip = chip { chooseSource() }; tgtChip = chip { chooseTarget() }
         val chips = row(srcChip.w(lp(0, dp(48), 1.25f)), text("→", 18, DIM), tgtChip.w(lp(0, dp(48), 1f)), icon("Aa", "Subtitle look") { look() }.apply { background = press(RAISED, 12, EDGE); textSize = 16f }.w(lp(dp(52), dp(48))))
-        find = button("Detect language") { Session.detect() }; go = button("Start subtitles", true) { toggle() }
+        find = button("Detect language") { if (!noVideo()) Session.detect() }; go = button("Start subtitles", true) { toggle() }
         val dock = column(noteRow, chips, row(find.w(lp(0, dp(50), 1f)), go.w(lp(0, dp(50), 1.25f))).w(lp(MATCH, WRAP).pad(t = dp(8))))
             .apply { setPadding(dp(12), dp(6), dp(12), dp(10)); setBackgroundColor(PANEL) }
 
@@ -177,7 +177,8 @@ class MainActivity : Activity() {
         web.loadUrl(url)
     }
 
-    private fun toggle() { if (Session.mode == Session.Mode.OFF) Session.start() else Session.stop() }
+    private fun toggle() { if (Session.mode != Session.Mode.OFF) Session.stop() else if (!noVideo()) Session.start() }
+    private fun noVideo() = (home.visibility == View.VISIBLE).also { if (it) Toast.makeText(this, "Open a video link first.", Toast.LENGTH_SHORT).show() }
 
     private fun draw() {
         val f = Session.found

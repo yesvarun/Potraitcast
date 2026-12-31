@@ -63,7 +63,7 @@ if LAB:
     for k, v in sc.items(): print('CHRF', k, '%.1f n=%d' % (sum(v) / len(v), len(v)))
     finish()
 sh(f'am force-stop {P}'); sh(f'appops set {P} PROJECT_MEDIA allow'); spot.clear()
-sh(f'am start -W -n {P}/.MainActivity'); time.sleep(4); shot('2-home'); tap('Start subtitles'); time.sleep(1); fresh('Manage'); time.sleep(3); shot('3-languages'); sh('input keyevent 4'); time.sleep(1)
+sh(f'am start -W -n {P}/.MainActivity'); time.sleep(4); shot('2-home'); fresh('Manage'); time.sleep(3); shot('3-languages'); sh('input keyevent 4'); time.sleep(1)
 print('SPOTS', spot)
 
 def run(name, url, secs=45, enough=3, start='Start subtitles'):
@@ -74,8 +74,7 @@ l = run('4-captions', 'http://10.0.2.2:8000/caps.html', secs=30); check(any('CAP
 l = run('5-frame', 'http://10.0.2.2:8000/frame.html', secs=30); check(any('CAPTIONS es' in x and deva(x) > 8 for x in l), 'translates captions inside a frame'); tap('Start subtitles')
 l = run('6-korean', 'http://10.0.2.2:8000/ko.html', secs=60, enough=4); check(any('LISTENING ko' in x and deva(x) > 8 for x in l), 'hears Korean and shows Hindi')
 sh('input keyevent KEYCODE_B'); time.sleep(4)
-for _ in range(8):
-    time.sleep(1)
+lines(12, 99)
 shot('7-full'); sh('input keyevent 4'); time.sleep(3); shot('7b-back'); tap('Start subtitles'); time.sleep(1)
 l = run('8-tamil', 'http://10.0.2.2:8000/ta.html', secs=75, enough=4, start='Detect language'); check(any('LISTENING ta' in x and deva(x) > 8 for x in l), 'Detect recognises Tamil and shows Hindi'); tap('Start subtitles')
 time.sleep(2); tap('Subtitle look'); time.sleep(2); shot('9-look'); fresh('All lines'); time.sleep(2); shot('10-lines'); sh('input keyevent 4'); time.sleep(1); sh('input keyevent 4'); time.sleep(1)
