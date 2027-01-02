@@ -4,6 +4,7 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.app.Presentation;
 import android.app.Service;
 import android.content.ComponentName;
 import android.content.Context;
@@ -72,6 +73,7 @@ public class MirrorService extends Service
     private Display tv;
     private WindowManager tvWm;
     private View tvRoot;
+    private Presentation tvScreen;
     private TextureView texture;
     private int capW, capH;
     private boolean closing;
@@ -215,7 +217,7 @@ public class MirrorService extends Service
                     PixelFormat.OPAQUE);
             lp.layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
-            tvWm.addView(root, lp);
+            if (!showOnTv(root)) tvWm.addView(root, lp);
             tvRoot = root;
             notifyText("Casting to " + tv.getName());
         } catch (Exception e) {
@@ -226,11 +228,36 @@ public class MirrorService extends Service
         }
     }
 
+    /** Preferred: a window Android never hides. "Appear on top" windows vanish while Settings is open. */
+    private boolean showOnTv(View root) {
+        try {
+            Presentation p = new Presentation(this, tv, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+            p.getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                    | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                    | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                    | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                    | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            p.getWindow().getAttributes().layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+            p.setContentView(root);
+            p.show();
+            tvScreen = p;
+            return true;
+        } catch (Exception e) {
+            android.util.Log.w("PortraitCast", "using the on-top window instead", e);
+            if (root.getParent() instanceof android.view.ViewGroup) {
+                ((android.view.ViewGroup) root.getParent()).removeView(root);
+            }
+            return false;
+        }
+    }
+
     private void detachFromTv() {
         clearOutput();
         if (tvRoot != null) {
             try {
-                tvWm.removeViewImmediate(tvRoot);
+                if (tvScreen != null) tvScreen.dismiss();
+                else tvWm.removeViewImmediate(tvRoot);
             } catch (Exception ignored) {
             }
         }
@@ -238,6 +265,7 @@ public class MirrorService extends Service
             surface.release();
             surface = null;
         }
+        tvScreen = null;
         tvRoot = null;
         texture = null;
         tv = null;
