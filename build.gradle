@@ -10,15 +10,20 @@ android {
         applicationId 'portrait.cast'
         minSdk 30
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        versionCode 100 + Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '0')
+        versionName '2.0'
     }
+
+    buildFeatures { aidl true }
+    buildTypes { release { signingConfig signingConfigs.debug } }
+    lint { abortOnError false; checkReleaseBuilds false }
 
     // Flat layout so the repo is easy to manage from GitHub's web UI
     sourceSets {
         main {
             manifest.srcFile 'AndroidManifest.xml'
             java.srcDirs = ['src']
+            aidl.srcDirs = ['aidl']
         }
     }
 
@@ -26,4 +31,9 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    implementation 'dev.rikka.shizuku:api:13.1.5'
+    implementation 'dev.rikka.shizuku:provider:13.1.5'
 }

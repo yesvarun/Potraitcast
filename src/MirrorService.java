@@ -5,8 +5,10 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.ServiceConnection;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.graphics.Color;
@@ -18,20 +20,28 @@ import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
 import android.media.projection.MediaProjection;
 import android.media.projection.MediaProjectionManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.RemoteException;
 import android.view.Display;
 import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.Toast;
+
+import rikka.shizuku.Shizuku;
 
 /**
  * Captures the phone screen and draws it, turned 90 degrees and scaled,
- * on the HDMI display. A TV standing on its side then shows an upright,
+ * on the TV (HDMI adaptor or Smart View). A TV standing on its side then shows an upright,
  * full-height phone screen instead of a small picture with huge black bars.
+ *
+ * Two ways to capture. Android ends a wireless display the moment any app starts a
+ * screen capture (MediaProjection), so Smart View needs the Shizuku way (ShellMirror).
  */
 public class MirrorService extends Service
         implements DisplayManager.DisplayListener, TextureView.SurfaceTextureListener {
@@ -44,15 +54,20 @@ public class MirrorService extends Service
     static final String ACTION_UPDATE = "portrait.cast.UPDATE";
     static final String EXTRA_CODE = "code";
     static final String EXTRA_DATA = "data";
+    static final String EXTRA_SHELL = "shell";
+    static final String OWN_DISPLAY = "PortraitCast";
     private static final String CHANNEL = "cast";
 
     static volatile boolean running;
+    static volatile String lastError;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private SharedPreferences prefs;
     private DisplayManager dm;
     private MediaProjection projection;
     private VirtualDisplay virtualDisplay;
+    private boolean shellMode;
+    private IMirror shell;
     private Surface surface;
     private Display tv;
     private WindowManager tvWm;
@@ -67,6 +82,34 @@ public class MirrorService extends Service
             shutdown();
         }
     };
+
+    private final ServiceConnection shellConnection = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder binder) {
+            if (closing || binder == null || !binder.pingBinder()) return;
+            shell = IMirror.Stub.asInterface(binder);
+            attachToTv();
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+            shell = null;
+            if (!closing) fail("Shizuku stopped. Start it again, then press Start");
+        }
+    };
+
+    /** The TV, never our own mirror display, which Android also lists as a presentation display. */
+    static Display findTv(DisplayManager dm) {
+        for (Display d : dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)) {
+            if (!OWN_DISPLAY.equals(d.getName())) return d;
+        }
+        return null;
+    }
+
+    private Shizuku.UserServiceArgs shellArgs() {
+        return new Shizuku.UserServiceArgs(new ComponentName(this, ShellMirror.class))
+                .daemon(false).processNameSuffix("mirror").debuggable(false).version(1);
+    }
 
     @Override
     public IBinder onBind(Intent intent) {
@@ -91,6 +134,26 @@ public class MirrorService extends Service
         }
         if (!ACTION_START.equals(action)) {
             shutdown();
+            return START_NOT_STICKY;
+        }
+
+        lastError = null;
+        if (intent.getBooleanExtra(EXTRA_SHELL, false)) {
+            startForeground(1, buildNotification("Starting"), Build.VERSION.SDK_INT >= 34
+                    ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0);
+            if (running) return START_NOT_STICKY;
+            shellMode = true;
+            running = true;
+            dm.registerDisplayListener(this, main);
+            try {
+                Shizuku.bindUserService(shellArgs(), shellConnection);
+            } catch (Throwable e) {
+                fail("Shizuku did not start the mirror: " + e.getMessage());
+                return START_NOT_STICKY;
+            }
+            main.postDelayed(() -> {
+                if (shell == null) fail("Shizuku did not answer. Open Shizuku and start it again");
+            }, 15000);
             return START_NOT_STICKY;
         }
 
@@ -120,13 +183,12 @@ public class MirrorService extends Service
     // ---------- TV window ----------
 
     private void attachToTv() {
-        if (closing || projection == null || tvRoot != null) return;
-        Display[] ds = dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION);
-        if (ds.length == 0) {
-            notifyText("Waiting for TV - connect the HDMI adaptor");
+        if (closing || !canCapture() || tvRoot != null) return;
+        tv = findTv(dm);
+        if (tv == null) {
+            notifyText("Waiting for TV - connect Smart View or the HDMI adaptor");
             return;
         }
-        tv = ds[0];
         try {
             Context wc = createDisplayContext(tv).createWindowContext(
                     WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null);
@@ -165,7 +227,7 @@ public class MirrorService extends Service
     }
 
     private void detachFromTv() {
-        if (virtualDisplay != null) virtualDisplay.setSurface(null);
+        clearOutput();
         if (tvRoot != null) {
             try {
                 tvWm.removeViewImmediate(tvRoot);
@@ -184,6 +246,20 @@ public class MirrorService extends Service
 
     // ---------- capture ----------
 
+    private boolean canCapture() {
+        return shellMode ? shell != null : projection != null;
+    }
+
+    private void clearOutput() {
+        if (virtualDisplay != null) virtualDisplay.setSurface(null);
+        if (shell != null) {
+            try {
+                shell.clearSurface();
+            } catch (RemoteException ignored) {
+            }
+        }
+    }
+
     @SuppressWarnings("deprecation")
     private boolean measurePhone() {
         Point p = new Point();
@@ -200,11 +276,25 @@ public class MirrorService extends Service
 
     @Override
     public void onSurfaceTextureAvailable(SurfaceTexture st, int width, int height) {
-        if (closing || projection == null) return;
+        if (closing || !canCapture()) return;
         measurePhone();
         st.setDefaultBufferSize(capW, capH);
         surface = new Surface(st);
         int dpi = getResources().getDisplayMetrics().densityDpi;
+        if (shellMode) {
+            String error;
+            try {
+                error = shell.start(capW, capH, surface);
+            } catch (RemoteException e) {
+                error = e.toString();
+            }
+            if (error != null) {
+                fail("Could not mirror: " + error);
+                return;
+            }
+            applyTransform();
+            return;
+        }
         try {
             if (virtualDisplay == null) {
                 virtualDisplay = projection.createVirtualDisplay("PortraitCast",
@@ -230,7 +320,7 @@ public class MirrorService extends Service
 
     @Override
     public boolean onSurfaceTextureDestroyed(SurfaceTexture st) {
-        if (virtualDisplay != null) virtualDisplay.setSurface(null);
+        clearOutput();
         if (surface != null) {
             surface.release();
             surface = null;
@@ -288,19 +378,36 @@ public class MirrorService extends Service
     public void onDisplayChanged(int id) {
         if (id == Display.DEFAULT_DISPLAY) {
             // phone was rotated or its resolution changed
-            if (measurePhone() && virtualDisplay != null && texture != null) {
+            if (measurePhone() && texture != null) {
                 SurfaceTexture st = texture.getSurfaceTexture();
                 if (st != null) st.setDefaultBufferSize(capW, capH);
-                virtualDisplay.resize(capW, capH,
-                        getResources().getDisplayMetrics().densityDpi);
+                if (virtualDisplay != null) {
+                    virtualDisplay.resize(capW, capH,
+                            getResources().getDisplayMetrics().densityDpi);
+                }
+                if (shell != null) {
+                    try {
+                        shell.resize(capW, capH);
+                    } catch (RemoteException ignored) {
+                    }
+                }
             }
             applyTransform();
-        } else if (tv != null && tv.getDisplayId() == id) {
+        } else if (tv == null) {
+            attachToTv();
+        } else if (tv.getDisplayId() == id) {
             applyTransform();
         }
     }
 
     // ---------- lifecycle ----------
+
+    private void fail(String why) {
+        if (closing) return;
+        lastError = why;
+        Toast.makeText(this, why, Toast.LENGTH_LONG).show();
+        shutdown();
+    }
 
     private void shutdown() {
         if (closing) return;
@@ -311,6 +418,13 @@ public class MirrorService extends Service
         } catch (Exception ignored) {
         }
         detachFromTv();
+        if (shellMode) {
+            try {
+                Shizuku.unbindUserService(shellArgs(), shellConnection, true);
+            } catch (Throwable ignored) {
+            }
+            shell = null;
+        }
         if (virtualDisplay != null) {
             virtualDisplay.release();
             virtualDisplay = null;

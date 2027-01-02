@@ -2,6 +2,7 @@ package portrait.cast;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -22,13 +23,25 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import rikka.shizuku.Shizuku;
+
 public class MainActivity extends Activity {
 
     private static final int REQ_CAPTURE = 1;
     private static final int ID_FIT = 100, ID_FILL = 101, ID_STRETCH = 102;
 
     private SharedPreferences prefs;
-    private TextView status;
+    private TextView status, wireless;
+    private Button wirelessButton;
+
+    private static final String SHIZUKU = "moe.shizuku.privileged.api";
+    private static final int REQ_SHIZUKU = 3;
+    private enum Setup { INSTALL, OPEN, ALLOW, READY }
+
+    private final Shizuku.OnBinderReceivedListener shizukuUp = () -> runOnUiThread(this::refreshStatus);
+    private final Shizuku.OnBinderDeadListener shizukuDown = () -> runOnUiThread(this::refreshStatus);
+    private final Shizuku.OnRequestPermissionResultListener shizukuAnswer =
+            (req, result) -> runOnUiThread(this::refreshStatus);
 
     @Override
     protected void onCreate(Bundle b) {
@@ -46,8 +59,8 @@ public class MainActivity extends Activity {
         box.addView(title);
 
         TextView help = new TextView(this);
-        help.setText("Turn the TV on its side, connect the phone with the HDMI adaptor, "
-                + "then press Start and choose \"Entire screen\".");
+        help.setText("Turn the TV on its side, connect it with Smart View or the HDMI adaptor, "
+                + "then press Start.");
         help.setPadding(0, pad / 2, 0, pad / 2);
         box.addView(help);
 
@@ -95,6 +108,21 @@ public class MainActivity extends Activity {
         });
         box.addView(stop);
 
+        TextView l2 = new TextView(this);
+        l2.setText("Smart View (wireless)");
+        l2.setPadding(0, pad, 0, 0);
+        box.addView(l2);
+        wireless = new TextView(this);
+        wireless.setPadding(0, pad / 4, 0, pad / 4);
+        box.addView(wireless);
+        wirelessButton = new Button(this);
+        wirelessButton.setOnClickListener(v -> nextSetupStep());
+        box.addView(wirelessButton);
+
+        Shizuku.addBinderReceivedListenerSticky(shizukuUp);
+        Shizuku.addBinderDeadListener(shizukuDown);
+        Shizuku.addRequestPermissionResultListener(shizukuAnswer);
+
         ScrollView scroll = new ScrollView(this);
         scroll.addView(box);
         setContentView(scroll);
@@ -103,6 +131,64 @@ public class MainActivity extends Activity {
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2);
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        Shizuku.removeBinderReceivedListener(shizukuUp);
+        Shizuku.removeBinderDeadListener(shizukuDown);
+        Shizuku.removeRequestPermissionResultListener(shizukuAnswer);
+        super.onDestroy();
+    }
+
+    // ---------- Smart View needs Shizuku ----------
+
+    private Setup setup() {
+        try {
+            if (Shizuku.pingBinder()) {
+                return Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+                        ? Setup.READY : Setup.ALLOW;
+            }
+        } catch (Throwable ignored) {
+        }
+        return getPackageManager().getLaunchIntentForPackage(SHIZUKU) == null
+                ? Setup.INSTALL : Setup.OPEN;
+    }
+
+    private void nextSetupStep() {
+        switch (setup()) {
+            case INSTALL:
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW,
+                            Uri.parse("market://details?id=" + SHIZUKU)));
+                } catch (Exception e) {
+                    startActivity(new Intent(Intent.ACTION_VIEW,
+                            Uri.parse("https://shizuku.rikka.app/download/")));
+                }
+                break;
+            case OPEN:
+                startActivity(getPackageManager().getLaunchIntentForPackage(SHIZUKU));
+                break;
+            case ALLOW:
+                try {
+                    Shizuku.requestPermission(REQ_SHIZUKU);
+                } catch (Throwable e) {
+                    Toast.makeText(this, "Open Shizuku and allow Portrait Cast there",
+                            Toast.LENGTH_LONG).show();
+                }
+                break;
+            default:
+        }
+    }
+
+    /** True only when the TV is surely on a cable, where the normal screen capture is safe. */
+    private boolean onCable(Display tv) {
+        if (Build.VERSION.SDK_INT >= 31 && tv.getDeviceProductInfo() != null) return true;
+        try {
+            return (int) Display.class.getMethod("getType").invoke(tv) == 2;   // TYPE_EXTERNAL
+        } catch (Throwable e) {
+            return false;
         }
     }
 
@@ -121,9 +207,32 @@ public class MainActivity extends Activity {
 
     private void refreshStatus() {
         DisplayManager dm = getSystemService(DisplayManager.class);
-        Display[] ds = dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION);
-        String tv = ds.length > 0 ? "TV connected: " + ds[0].getName() : "No TV detected yet";
-        status.setText(tv + "\n" + (MirrorService.running ? "Casting is ON" : "Casting is OFF"));
+        Display d = MirrorService.findTv(dm);
+        String error = MirrorService.lastError;
+        status.setText((d != null ? "TV connected: " + d.getName() : "No TV detected yet")
+                + "\n" + (MirrorService.running ? "Casting is ON" : "Casting is OFF")
+                + (error != null && !MirrorService.running ? "\n" + error : ""));
+
+        Setup step = setup();
+        wirelessButton.setVisibility(step == Setup.READY ? View.GONE : View.VISIBLE);
+        switch (step) {
+            case INSTALL:
+                wireless.setText("Step 1 of 3: install the free Shizuku app. Without it, "
+                        + "Android closes Smart View when casting starts.");
+                wirelessButton.setText("Install Shizuku");
+                break;
+            case OPEN:
+                wireless.setText("Step 2 of 3: start Shizuku with \"Start via Wireless debugging\". "
+                        + "Needed again after the phone restarts.");
+                wirelessButton.setText("Open Shizuku");
+                break;
+            case ALLOW:
+                wireless.setText("Step 3 of 3: allow Portrait Cast to use Shizuku.");
+                wirelessButton.setText("Allow");
+                break;
+            default:
+                wireless.setText("Ready. Connect Smart View, then press Start.");
+        }
     }
 
     private void notifyService() {
@@ -145,6 +254,30 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Already casting", Toast.LENGTH_SHORT).show();
             return;
         }
+        if (setup() == Setup.READY) {
+            startForegroundService(new Intent(this, MirrorService.class)
+                    .setAction(MirrorService.ACTION_START)
+                    .putExtra(MirrorService.EXTRA_SHELL, true));
+            status.postDelayed(this::refreshStatus, 800);
+            status.postDelayed(this::refreshStatus, 3000);
+            return;
+        }
+        Display tv = MirrorService.findTv(getSystemService(DisplayManager.class));
+        if (tv != null && onCable(tv)) {
+            capture();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Is the TV on Smart View?")
+                .setMessage("Android closes Smart View when a normal screen capture starts. "
+                        + "For Smart View, finish the Shizuku steps first. "
+                        + "With the HDMI adaptor you can start now.")
+                .setPositiveButton("Set up Smart View", (d, w) -> nextSetupStep())
+                .setNegativeButton("HDMI - start now", (d, w) -> capture())
+                .show();
+    }
+
+    private void capture() {
         MediaProjectionManager mpm = getSystemService(MediaProjectionManager.class);
         startActivityForResult(mpm.createScreenCaptureIntent(), REQ_CAPTURE);
     }
